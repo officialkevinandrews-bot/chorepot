@@ -3628,28 +3628,29 @@ progress::-webkit-progress-value {
 /* Main Interactive Buddy Character */
 .buddy-actor-slot {
   position: absolute;
-  bottom: 10%;
+  bottom: 9%;
   left: 50%;
   transform: translateX(-50%);
-  width: 32%;
-  height: 58%;
+  width: 52%;
+  height: 60%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   z-index: 12;
+  overflow: visible;
 }
 .buddy-stage.is-compact .buddy-actor-slot {
-  width: 36%;
-  height: 56%;
-  bottom: 11%;
+  width: 52%;
+  height: 58%;
+  bottom: 10%;
 }
 .buddy-ground-shadow {
   position: absolute;
-  bottom: 2%;
+  bottom: 1%;
   left: 50%;
   transform: translateX(-50%);
-  width: 60%;
-  height: 12%;
+  width: 44%;
+  height: 11%;
   border-radius: 999px;
   background: radial-gradient(ellipse at center, rgba(25, 18, 12, 0.34), transparent 72%);
   pointer-events: none;
@@ -3666,6 +3667,8 @@ progress::-webkit-progress-value {
   align-items: flex-end;
   justify-content: center;
   transform-origin: bottom center;
+  container-type: size;
+  overflow: visible;
   -webkit-tap-highlight-color: transparent;
 }
 .buddy-actor-btn:focus-visible {
@@ -4429,14 +4432,14 @@ progress::-webkit-progress-value {
   display: block;
   width: 100%;
   height: 100%;
-  aspect-ratio: 1 / 1;
+  overflow: visible;
 }
 .cp-buddy-base-img {
   position: relative;
   z-index: 2;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   display: block;
   pointer-events: none;
 }
@@ -4475,16 +4478,19 @@ progress::-webkit-progress-value {
 .cp-avatar-badge.is-portrait.has-wearables .cp-avatar-stage-zoom {
   transform: scale(1.48);
 }
+.cp-avatar-badge.is-portrait.has-hat .cp-avatar-stage-zoom {
+  transform: scale(1.26);
+}
 .cp-avatar-badge.is-full-body .cp-avatar-stage-zoom {
   transform: none;
 }
 
-/* Full-body character inside Buddy Stage keeps strict 1:1 box so % anchors are exact */
+/* Full-body character inside Buddy Stage is ALWAYS mathematically 1:1 via container query units!
+   Zero vertical letterboxing, zero horizontal distortion across PC, tablet, phone portrait & landscape! */
 .buddy-actor-char {
-  width: auto;
-  height: 100%;
-  max-width: 100%;
-  aspect-ratio: 1 / 1;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  flex-shrink: 0;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.2));
 }
 .buddy-visitor-char {
@@ -4493,11 +4499,13 @@ progress::-webkit-progress-value {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  container-type: size;
+  overflow: visible;
 }
 .buddy-visitor-char .cp-buddy-char {
-  width: auto;
-  height: 100%;
-  max-width: 100%;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  flex-shrink: 0;
   filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.22));
 }
 
@@ -4517,6 +4525,8 @@ progress::-webkit-progress-value {
 .dashboard.is-buddy-studio-main {
   flex: 1;
   min-height: 0;
+  width: 100%;
+  margin: 0;
   padding: 10px 14px 12px;
   display: flex;
   flex-direction: column;
@@ -4870,6 +4880,9 @@ progress::-webkit-progress-value {
     right: 10px;
     transform: none;
   }
+  .buddy-stage.is-studio .buddy-speech-wrap {
+    top: 40px;
+  }
   .buddy-studio-drawer-pane {
     flex: 1;
     min-height: 0;
@@ -4884,8 +4897,25 @@ progress::-webkit-progress-value {
    PHONE LANDSCAPE & COMPACT TABLET LANDSCAPE: Side-by-Side Handheld Mode!
    ========================================================================== */
 @media (orientation: landscape) and (max-height: 560px) {
+  .app-shell.is-buddy-studio .sidebar {
+    transform: translateX(-100%);
+    width: 255px;
+    transition: transform 0.2s;
+  }
+  .app-shell.is-buddy-studio .sidebar.mobile-open {
+    transform: translateX(0);
+    box-shadow: 10px 0 40px var(--overlay);
+  }
+  .app-shell.is-buddy-studio .main-shell {
+    width: 100%;
+    margin-left: 0;
+  }
+  .app-shell.is-buddy-studio:not(.is-apk) .mobile-menu {
+    display: inline-flex;
+  }
   .app-shell.is-buddy-studio .topbar {
-    min-height: 40px;
+    height: 46px;
+    min-height: 44px;
     padding: 4px 12px;
   }
   .app-shell.is-apk.is-buddy-studio .apk-bottom-dock {
@@ -4906,7 +4936,7 @@ progress::-webkit-progress-value {
   }
   .buddy-studio {
     display: grid;
-    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
     gap: 8px;
   }
   .buddy-studio-stage-pane {
@@ -4917,20 +4947,56 @@ progress::-webkit-progress-value {
   .buddy-studio-quickstrip {
     display: none;
   }
+  .buddy-stage.is-studio .buddy-stage-hud {
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .buddy-stage.is-studio .buddy-hud-left,
+  .buddy-stage.is-studio .buddy-hud-right {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .buddy-stage.is-studio .buddy-hud-pill {
+    font-size: 10px;
+    padding: 2px 7px;
+    white-space: nowrap;
+  }
+  .buddy-stage.is-studio .buddy-hud-icon-btn {
+    width: 24px;
+    height: 24px;
+  }
   .buddy-stage-overlay-vitals {
     display: flex;
+    bottom: 6px;
+    left: 8px;
+    gap: 3px;
+  }
+  .buddy-stage-overlay-vitals span {
+    font-size: 9.5px;
+    padding: 2px 5px;
   }
   .buddy-stage.is-studio .buddy-stage-nameplate {
+    bottom: 6px;
     left: auto;
-    right: 10px;
+    right: 8px;
     transform: none;
+    font-size: 10px;
+    padding: 2px 8px;
+    max-width: 44%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .buddy-stage.is-studio .buddy-speech-wrap {
-    top: 38px;
+    top: 34px;
+    width: 92%;
   }
   .buddy-stage.is-studio .buddy-speech-bubble {
-    font-size: 11px;
-    padding: 4px 10px;
+    font-size: 10.5px;
+    padding: 3px 9px;
   }
   .buddy-drawer-tabs {
     padding: 4px;

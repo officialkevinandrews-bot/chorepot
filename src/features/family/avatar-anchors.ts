@@ -152,11 +152,11 @@ export const AVATAR_ANCHORS: Record<string, AvatarAnchorSet> = {
     hand: { x: 72, y: 70, w: 22 },
   },
   "frankie-frog": {
-    hat: { x: 50, y: 10, w: 18 },
-    eyes: { x: 50, y: 17, w: 38 },
+    hat: { x: 50, y: 9, w: 17 },
+    eyes: { x: 50, y: 16, w: 42 },
     neck: { x: 50, y: 45, w: 21 },
     cape: { x: 50, y: 44, w: 46 },
-    hand: { x: 74, y: 68, w: 22 },
+    hand: { x: 71, y: 67, w: 22 },
   },
   "freddie-fox": {
     hat: { x: 50, y: 17, w: 22 },

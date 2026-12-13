@@ -37,12 +37,13 @@ export function AvatarBadge({
 
   if (def && !imgFailed) {
     const focusY = def.faceFocusY ?? 18;
+    const hasHat = Boolean(wearables?.hat);
     const hasWearables = Boolean(
       wearables && (wearables.hat || wearables.glasses || wearables.neck || wearables.hand),
     );
     return (
       <span
-        className={`cp-avatar-badge cp-avatar-${size} ${fullBody ? "is-full-body" : "is-portrait"} ${hasWearables ? "has-wearables" : ""} ${className}`.trim()}
+        className={`cp-avatar-badge cp-avatar-${size} ${fullBody ? "is-full-body" : "is-portrait"} ${hasWearables ? "has-wearables" : ""} ${hasHat ? "has-hat" : ""} ${className}`.trim()}
         title={name ?? def.name}
       >
         <span
@@ -51,7 +52,7 @@ export function AvatarBadge({
             fullBody
               ? undefined
               : {
-                  transformOrigin: `50% ${Math.max(12, focusY - (wearables?.hat ? 4 : 0))}%`,
+                  transformOrigin: `50% ${hasHat ? Math.max(4, focusY - 12) : focusY}%`,
                 }
           }
         >

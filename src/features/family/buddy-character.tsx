@@ -7,8 +7,9 @@ export type EquippedWearables = Partial<Record<BuddyWearableSlot, string>>;
 /**
  * Universal calibrated character renderer used EVERYWHERE an illustrated child avatar appears:
  * Buddy Stage, Overview Hero, Sibling/Playdate Visitors, and Portrait AvatarBadges across the app!
- * Renders in an exact 1:1 coordinate frame so every hat, eyewear, neckwear, cape, and handheld
- * stays pixel-aligned and animates in 1:1 lockstep with the character at any size.
+ * Always renders inside a strict 1:1 coordinate frame (guaranteed via CSS container queries
+ * `min(100cqw, 100cqh)`) so every hat, eyewear, scarf/medal wrap, cape, and handheld stays
+ * pixel-aligned and animates in 1:1 lockstep with the character at any size or aspect ratio.
  */
 export function BuddyCharacter({
   avatarKey,
@@ -38,7 +39,7 @@ export function BuddyCharacter({
 
   return (
     <span className={`cp-buddy-char ${className}`.trim()}>
-      {/* 1. Back layer: Superhero Cape behind character shoulders */}
+      {/* 1a. Back layer: Superhero Cape draping behind character shoulders */}
       {neck && isBackCape && (
         <img
           src={neck.imageUrl}
@@ -55,6 +56,23 @@ export function BuddyCharacter({
         />
       )}
 
+      {/* 1b. Back wrap layer: Rear collar loop of Scarf or Medal ribbon behind neck */}
+      {neck && !isBackCape && neck.backImageUrl && (
+        <img
+          src={neck.backImageUrl}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="cp-wear-layer is-back"
+          style={{
+            left: `${anchors.neck.x}%`,
+            top: `${anchors.neck.y}%`,
+            width: `${anchors.neck.w * (neck.scaleMult ?? 1)}%`,
+            transform: `translate(-50%, ${neck.seatY ?? -22}%)`,
+          }}
+        />
+      )}
+
       {/* 2. Base 1:1 Character Illustration */}
       <img
         src={avatarImageUrl(avatarKey)}
@@ -64,7 +82,24 @@ export function BuddyCharacter({
         onError={onImageError}
       />
 
-      {/* 3. Front Neckwear (Bowtie / Scarf / Gold Medal) */}
+      {/* 3a. Front Cape Collar + Golden Star Clasp */}
+      {neck && isBackCape && neck.frontImageUrl && (
+        <img
+          src={neck.frontImageUrl}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="cp-wear-layer is-neck"
+          style={{
+            left: `${anchors.neck.x}%`,
+            top: `${anchors.neck.y}%`,
+            width: `${anchors.neck.w * 1.04}%`,
+            transform: "translate(-50%, -22%)",
+          }}
+        />
+      )}
+
+      {/* 3b. Front Neckwear (Bowtie / Scarf front wrap / Medal V-ribbon) */}
       {neck && !isBackCape && (
         <img
           src={neck.imageUrl}

@@ -26,8 +26,12 @@ export type BuddyWearableDef = {
   slot: BuddyWearableSlot;
   price: number;
   imageUrl: string;
+  /** Optional rear wrap layer rendered BEHIND the character (e.g. back of scarf/medal loop) */
+  backImageUrl?: string;
+  /** Optional front clasp/collar layer rendered IN FRONT at neck (e.g. Superhero Cape star clasp) */
+  frontImageUrl?: string;
   description: string;
-  /** Whether item renders behind the character sprite (e.g. Superhero Cape) */
+  /** Whether main image renders behind the character sprite (e.g. Superhero Cape) */
   layer?: "front" | "back";
   /** Fine-tuned width multiplier relative to avatar's calibrated slot width */
   scaleMult?: number;
@@ -46,8 +50,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 25,
     imageUrl: "/buddy/wearables/hat-party-hat.webp",
     description: "Festive pastel cone hat with a fluffy sunny pom-pom",
-    scaleMult: 0.96,
-    seatY: -86,
+    scaleMult: 0.94,
+    seatY: -84,
   },
   {
     id: "hat-flower-crown",
@@ -66,8 +70,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-baseball-cap.webp",
     description: "Sporty red-and-cream cap with a golden star badge",
-    scaleMult: 1.12,
-    seatY: -66,
+    scaleMult: 1.1,
+    seatY: -72,
   },
   {
     id: "hat-rainbow-beanie",
@@ -77,7 +81,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-rainbow-beanie.webp",
     description: "Cosy pastel rainbow knit hat topped with a soft pom-pom",
     scaleMult: 1.06,
-    seatY: -72,
+    seatY: -70,
   },
   {
     id: "hat-chef-hat",
@@ -87,7 +91,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-chef-hat.webp",
     description: "Puffy white chef hat for kitchen helper superstars",
     scaleMult: 1.06,
-    seatY: -82,
+    seatY: -80,
   },
   {
     id: "hat-safari-explorer",
@@ -107,7 +111,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-wizard-star.webp",
     description: "Magical purple witch & wizard hat twinkling with gold stars",
     scaleMult: 1.36,
-    seatY: -78,
+    seatY: -76,
   },
   {
     id: "hat-star-crown",
@@ -117,7 +121,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-star-crown.webp",
     description: "Shiny jewelled gold star crown fit for a Chore Champion",
     scaleMult: 1.04,
-    seatY: -84,
+    seatY: -82,
   },
 
   // Eyewear (4)
@@ -148,7 +152,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/glasses-star-shades.webp",
     description: "Golden star-shaped aqua sunglasses for superstar helpers",
-    scaleMult: 1.05,
+    scaleMult: 1.04,
     seatY: -50,
   },
   {
@@ -162,7 +166,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     seatY: -50,
   },
 
-  // Neckwear & Capes (4)
+  // Neckwear & Capes (4) — true front + back wrap layering around the neck!
   {
     id: "neck-polka-bowtie",
     name: "Polka-Dot Bowtie",
@@ -180,10 +184,11 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     slot: "neck",
     price: 35,
     imageUrl: "/buddy/wearables/neck-striped-scarf.webp",
-    description: "Snuggly pastel rainbow knitted scarf for chilly days",
+    backImageUrl: "/buddy/wearables/neck-striped-scarf-back.webp",
+    description: "Snuggly pastel rainbow knitted scarf wrapped neatly around the neck",
     layer: "front",
-    scaleMult: 1.38,
-    seatY: -26,
+    scaleMult: 1.32,
+    seatY: -24,
   },
   {
     id: "neck-gold-medal",
@@ -191,6 +196,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     slot: "neck",
     price: 45,
     imageUrl: "/buddy/wearables/neck-gold-medal.webp",
+    backImageUrl: "/buddy/wearables/neck-gold-medal-back.webp",
     description: "Shiny golden star medal on a blue-and-gold champion ribbon",
     layer: "front",
     scaleMult: 0.92,
@@ -202,9 +208,10 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     slot: "neck",
     price: 55,
     imageUrl: "/buddy/wearables/neck-hero-cape.webp",
-    description: "Flowing crimson superhero cape worn proudly behind the shoulders",
+    frontImageUrl: "/buddy/wearables/neck-hero-cape-front.webp",
+    description: "Flowing crimson superhero cape fastened with a golden star clasp",
     layer: "back",
-    scaleMult: 1.0,
+    scaleMult: 1.14,
     seatY: 0,
   },
 
@@ -216,8 +223,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 30,
     imageUrl: "/buddy/wearables/hand-mini-football.webp",
     description: "Glossy classic football ready for a quick kickabout",
-    scaleMult: 0.92,
-    seatY: -50,
+    scaleMult: 0.8,
+    seatY: -45,
   },
   {
     id: "hand-balloon-bunch",
@@ -227,7 +234,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hand-balloon-bunch.webp",
     description: "Bunch of glossy heart, star, and aqua celebration balloons",
     scaleMult: 1.18,
-    seatY: -82,
+    seatY: -92,
   },
   {
     id: "hand-magic-wand",
@@ -247,8 +254,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 60,
     imageUrl: "/buddy/wearables/hand-gold-trophy.webp",
     description: "Gleaming golden champion cup for top family helpers",
-    scaleMult: 1.02,
-    seatY: -62,
+    scaleMult: 1.0,
+    seatY: -60,
   },
 ];
 

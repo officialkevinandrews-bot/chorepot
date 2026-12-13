@@ -71,13 +71,28 @@ describe("ChorePot 50 Child Avatars & Buddy Assets", () => {
     expect(fs.existsSync(path.join(PUBLIC_DIR, "buddy", "items", "chest-open.webp"))).toBe(true);
   });
 
-  it("has all 20 anime wearables on disk, zero free starter wearables, and 50/50 calibrated anchors", () => {
+  it("has all 20 anime wearables (plus 3D wrap back/front layers) on disk, zero free starters, and 50/50 calibrated anchors", () => {
     expect(BUDDY_WEARABLES).toHaveLength(20);
     for (const w of BUDDY_WEARABLES) {
       expect(w.price).toBeGreaterThan(0);
       const p = path.join(PUBLIC_DIR, w.imageUrl.replace(/^\/+/, ""));
       expect(fs.existsSync(p), `Missing wearable asset: ${p}`).toBe(true);
+      if (w.backImageUrl) {
+        const bp = path.join(PUBLIC_DIR, w.backImageUrl.replace(/^\/+/, ""));
+        expect(fs.existsSync(bp), `Missing back-wrap wearable asset: ${bp}`).toBe(true);
+      }
+      if (w.frontImageUrl) {
+        const fp = path.join(PUBLIC_DIR, w.frontImageUrl.replace(/^\/+/, ""));
+        expect(fs.existsSync(fp), `Missing front-clasp wearable asset: ${fp}`).toBe(true);
+      }
     }
+
+    const scarf = BUDDY_WEARABLES.find((w) => w.id === "neck-striped-scarf");
+    const medal = BUDDY_WEARABLES.find((w) => w.id === "neck-gold-medal");
+    const cape = BUDDY_WEARABLES.find((w) => w.id === "neck-hero-cape");
+    expect(scarf?.backImageUrl).toBe("/buddy/wearables/neck-striped-scarf-back.webp");
+    expect(medal?.backImageUrl).toBe("/buddy/wearables/neck-gold-medal-back.webp");
+    expect(cape?.frontImageUrl).toBe("/buddy/wearables/neck-hero-cape-front.webp");
 
     const bunny = getChildAvatarByKey("bella-bunny")!;
     const fresh = createDefaultBuddyState(bunny);

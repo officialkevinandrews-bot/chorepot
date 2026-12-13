@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { BuddyCharacter } from "../features/family/buddy-character";
 import { Dashboard } from "../features/family/dashboard";
 import { demo } from "../features/family/model";
 
@@ -73,5 +74,65 @@ describe("ChorePot Buddy Studio, Wearables & 50-Avatar UI", () => {
     const reviewButtons = screen.getAllByRole("button", { name: /Review chore|View photo proof/i });
     fireEvent.click(reviewButtons[0]!);
     expect(screen.getByRole("button", { name: /Approve \+ Bonus Treat/i })).toBeInTheDocument();
+  });
+
+  it("renders true 3D front+back wrap layers for Scarf, Medal, and Superhero Cape in BuddyCharacter", () => {
+    const { container, rerender } = render(
+      <BuddyCharacter
+        avatarKey="bella-bunny"
+        alt="Bella Bunny"
+        wearables={{
+          hat: "hat-flower-crown",
+          glasses: "glasses-heart-pink",
+          neck: "neck-striped-scarf",
+          hand: "hand-balloon-bunch",
+        }}
+      />,
+    );
+
+    const scarfBack = container.querySelector(
+      'img.cp-wear-layer.is-back[src="/buddy/wearables/neck-striped-scarf-back.webp"]',
+    );
+    const scarfFront = container.querySelector(
+      'img.cp-wear-layer.is-neck[src="/buddy/wearables/neck-striped-scarf.webp"]',
+    );
+    expect(scarfBack).not.toBeNull();
+    expect(scarfFront).not.toBeNull();
+
+    rerender(
+      <BuddyCharacter
+        avatarKey="drusilla-dragon"
+        alt="Drusilla Dragon"
+        wearables={{ neck: "neck-hero-cape" }}
+      />,
+    );
+    expect(
+      container.querySelector(
+        'img.cp-wear-layer.is-back[src="/buddy/wearables/neck-hero-cape.webp"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(
+        'img.cp-wear-layer.is-neck[src="/buddy/wearables/neck-hero-cape-front.webp"]',
+      ),
+    ).not.toBeNull();
+
+    rerender(
+      <BuddyCharacter
+        avatarKey="barry-blue-shark"
+        alt="Barry Blue Shark"
+        wearables={{ neck: "neck-gold-medal" }}
+      />,
+    );
+    expect(
+      container.querySelector(
+        'img.cp-wear-layer.is-back[src="/buddy/wearables/neck-gold-medal-back.webp"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(
+        'img.cp-wear-layer.is-neck[src="/buddy/wearables/neck-gold-medal.webp"]',
+      ),
+    ).not.toBeNull();
   });
 });
