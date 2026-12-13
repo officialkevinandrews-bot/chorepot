@@ -10,20 +10,24 @@ import {
   type AvatarWorldId,
   type ChildAvatarDef,
 } from "./avatars";
+import { BuddyCharacter, type EquippedWearables } from "./buddy-character";
 
 /**
- * Renders either one of the 50 illustrated animal avatars (auto-framed cleanly on the face
- * for circular/small UI badges, or full-body when `fullBody` is set) OR a legacy emoji avatar.
+ * Renders either one of the 50 illustrated animal avatars (complete with any equipped
+ * wearables — hats, glasses, bowties, scarves, capes — scaled proportionally inside the
+ * face-framed portrait OR full-body frame!) OR a legacy emoji avatar.
  */
 export function AvatarBadge({
   avatar,
   name,
+  wearables,
   size = "md",
   fullBody = false,
   className = "",
 }: {
   avatar?: string | null | undefined;
   name?: string | undefined;
+  wearables?: EquippedWearables | undefined;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   fullBody?: boolean;
   className?: string;
@@ -33,19 +37,32 @@ export function AvatarBadge({
 
   if (def && !imgFailed) {
     const focusY = def.faceFocusY ?? 18;
+    const hasWearables = Boolean(
+      wearables && (wearables.hat || wearables.glasses || wearables.neck || wearables.hand),
+    );
     return (
       <span
-        className={`cp-avatar-badge cp-avatar-${size} ${fullBody ? "is-full-body" : "is-portrait"} ${className}`.trim()}
+        className={`cp-avatar-badge cp-avatar-${size} ${fullBody ? "is-full-body" : "is-portrait"} ${hasWearables ? "has-wearables" : ""} ${className}`.trim()}
         title={name ?? def.name}
       >
-        <img
-          src={avatarImageUrl(def.key)}
-          alt={name ? `${name} (${def.name})` : def.name}
-          className="cp-avatar-img"
-          style={fullBody ? undefined : { objectPosition: `50% ${focusY}%` }}
-          loading="lazy"
-          onError={() => setImgFailed(true)}
-        />
+        <span
+          className="cp-avatar-stage-zoom"
+          style={
+            fullBody
+              ? undefined
+              : {
+                  transformOrigin: `50% ${Math.max(12, focusY - (wearables?.hat ? 4 : 0))}%`,
+                }
+          }
+        >
+          <BuddyCharacter
+            avatarKey={def.key}
+            alt={name ? `${name} (${def.name})` : def.name}
+            wearables={wearables}
+            hideHandheld={!fullBody}
+            onImageError={() => setImgFailed(true)}
+          />
+        </span>
       </span>
     );
   }

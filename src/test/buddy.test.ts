@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AVATAR_ANCHORS } from "../features/family/avatar-anchors";
 import {
   CHILD_AVATARS,
   avatarValueForKey,
@@ -14,6 +15,7 @@ import {
   BUDDY_PROPS,
   BUDDY_SNACKS,
   BUDDY_TOYS,
+  BUDDY_WEARABLES,
   DAILY_CHEST_STARS,
   PARENT_BONUS_TREAT_STARS,
   PAYDAY_PARTY_STARS,
@@ -67,6 +69,30 @@ describe("ChorePot 50 Child Avatars & Buddy Assets", () => {
     }
     expect(fs.existsSync(path.join(PUBLIC_DIR, "buddy", "items", "chest-closed.webp"))).toBe(true);
     expect(fs.existsSync(path.join(PUBLIC_DIR, "buddy", "items", "chest-open.webp"))).toBe(true);
+  });
+
+  it("has all 20 anime wearables on disk, zero free starter wearables, and 50/50 calibrated anchors", () => {
+    expect(BUDDY_WEARABLES).toHaveLength(20);
+    for (const w of BUDDY_WEARABLES) {
+      expect(w.price).toBeGreaterThan(0);
+      const p = path.join(PUBLIC_DIR, w.imageUrl.replace(/^\/+/, ""));
+      expect(fs.existsSync(p), `Missing wearable asset: ${p}`).toBe(true);
+    }
+
+    const bunny = getChildAvatarByKey("bella-bunny")!;
+    const fresh = createDefaultBuddyState(bunny);
+    expect(fresh.unlockedWearableIds ?? []).toEqual([]);
+    expect(fresh.equippedWearables ?? {}).toEqual({});
+
+    for (const av of CHILD_AVATARS) {
+      const a = AVATAR_ANCHORS[av.key];
+      expect(a, `Missing calibrated anchor for ${av.key}`).toBeDefined();
+      expect(a!.hat.w).toBeGreaterThan(10);
+      expect(a!.eyes.w).toBeGreaterThan(20);
+      expect(a!.neck.w).toBeGreaterThan(10);
+      expect(a!.cape.w).toBeGreaterThan(30);
+      expect(a!.hand.w).toBeGreaterThan(10);
+    }
   });
 
   it("maps legacy emoji avatars cleanly to a full-body buddy character", () => {
@@ -251,6 +277,17 @@ describe("ChorePot Buddy Tamagotchi Engine", () => {
 
     state = applyBuyItem(state, "friend", "freddie-fox", now);
     expect(state.activeVisitorKey).toBe("freddie-fox");
+
+    // Earnable wearables: buy, equip, take off, re-equip
+    state.stars = 100;
+    state = applyBuyItem(state, "wearable", "hat-star-crown", now);
+    expect(state.unlockedWearableIds).toContain("hat-star-crown");
+    expect(state.equippedWearables?.hat).toBe("hat-star-crown");
+    expect(state.stars).toBe(35);
+    // Toggling an owned wearable takes it off cleanly without re-charging
+    state = applyBuyItem(state, "wearable", "hat-star-crown", now);
+    expect(state.equippedWearables?.hat).toBeUndefined();
+    expect(state.stars).toBe(35);
 
     const rank = computeBondRank(state.xp);
     expect(rank.level).toBeGreaterThanOrEqual(2);

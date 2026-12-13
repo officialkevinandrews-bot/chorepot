@@ -3,10 +3,12 @@ package app.chorepot.family
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.ViewGroup
@@ -238,9 +240,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createConfiguredWebView(context: android.content.Context): WebView {
+    private fun createConfiguredWebView(context: Context): WebView {
         val view = WebView(context).apply {
             val webViewInstance = this
+            clearStaleCacheOnUpgrade(context, this)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -253,6 +256,7 @@ class MainActivity : ComponentActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
+                cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 userAgentString = "$userAgentString ${ChorepotUrls.CUSTOM_UA_TAG}"
             }
@@ -330,6 +334,26 @@ class MainActivity : ComponentActivity() {
             }
         }
         return view
+    }
+
+    private fun clearStaleCacheOnUpgrade(context: Context, webView: WebView) {
+        try {
+            val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            val currentVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pkgInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                pkgInfo.versionCode.toLong()
+            }
+            val prefs = context.getSharedPreferences("chorepot_shell_prefs", Context.MODE_PRIVATE)
+            val lastVersionCode = prefs.getLong("last_version_code", -1L)
+            if (lastVersionCode != currentVersionCode) {
+                webView.clearCache(true)
+                prefs.edit().putLong("last_version_code", currentVersionCode).apply()
+            }
+        } catch (_: Exception) {
+            // Non-fatal: continue loading normally
+        }
     }
 
     private fun handleNavigationUri(uri: Uri): Boolean {

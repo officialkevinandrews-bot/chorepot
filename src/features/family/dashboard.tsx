@@ -404,6 +404,9 @@ export function Dashboard({
   );
 
   const visibleNavigation = baseNavigation.filter((n) => !n.childOnly || isChild);
+  const isBuddyStudio = view === "My Buddy" && isChild && Boolean(activeChild);
+  const wearablesFor = (memberId?: string) =>
+    memberId ? data.buddies?.[memberId]?.equippedWearables : undefined;
 
   async function saveBuddyState(childId: string, nextBuddy: BuddyState, successToast?: string) {
     const baseData = dataRef.current;
@@ -1102,7 +1105,13 @@ export function Dashboard({
             </span>
             {!isChild && (
               <span className="inline-flex items-center gap-1">
-                <AvatarBadge avatar={m?.avatar} name={m?.name} size="xs" /> {m?.name}
+                <AvatarBadge
+                  avatar={m?.avatar}
+                  name={m?.name}
+                  wearables={wearablesFor(m?.id)}
+                  size="xs"
+                />{" "}
+                {m?.name}
               </span>
             )}
             <span
@@ -1207,7 +1216,7 @@ export function Dashboard({
 
   return (
     <div
-      className={`app-shell ${isApk ? "is-apk" : ""}`}
+      className={`app-shell ${isApk ? "is-apk" : ""} ${isBuddyStudio ? "is-buddy-studio" : ""}`.trim()}
       {...(activeChildTheme ? { "data-child-theme": activeChildTheme } : {})}
     >
       {celebrate && (
@@ -1276,6 +1285,7 @@ export function Dashboard({
             <AvatarBadge
               avatar={profile?.avatar}
               name={profile?.name}
+              wearables={wearablesFor(profile?.id)}
               size="md"
               className="avatar"
             />
@@ -1341,15 +1351,16 @@ export function Dashboard({
             <AvatarBadge
               avatar={profile?.avatar}
               name={profile?.name}
+              wearables={wearablesFor(profile?.id)}
               size="sm"
               className="top-avatar"
             />
           </div>
         </header>
 
-        <main className="dashboard">
+        <main className={`dashboard ${isBuddyStudio ? "is-buddy-studio-main" : ""}`.trim()}>
           {inKidMode && (
-            <div className="demo-banner">
+            <div className={`demo-banner ${isBuddyStudio ? "is-compact-studio" : ""}`.trim()}>
               <span>
                 <Tablet size={14} /> Kid Mode: Viewing as <strong>{profile?.name}</strong>
               </span>
@@ -1369,7 +1380,7 @@ export function Dashboard({
             </div>
           )}
 
-          {isChild && activeChild && (
+          {isChild && activeChild && !isBuddyStudio && (
             <div className="theme-swatch-bar">
               <span>🎨 My colour theme</span>
               <div className="theme-swatch-list">
@@ -1394,34 +1405,36 @@ export function Dashboard({
             </div>
           )}
 
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">A LITTLE TEAMWORK GOES A LONG WAY</div>
-              <h1>
-                {view === "Overview"
-                  ? `Hey ${profile?.name ?? "there"}! ${isChild ? "🌟" : "👋"}`
-                  : view}
-              </h1>
-              <p>
-                {view === "Overview"
-                  ? isChild
-                    ? "Little steps today. Big dreams tomorrow."
-                    : "Here’s how your family is getting on today."
-                  : "Your family’s little wins, all in one place."}
-              </p>
+          {!isBuddyStudio && (
+            <div className="page-heading">
+              <div>
+                <div className="eyebrow">A LITTLE TEAMWORK GOES A LONG WAY</div>
+                <h1>
+                  {view === "Overview"
+                    ? `Hey ${profile?.name ?? "there"}! ${isChild ? "🌟" : "👋"}`
+                    : view}
+                </h1>
+                <p>
+                  {view === "Overview"
+                    ? isChild
+                      ? "Little steps today. Big dreams tomorrow."
+                      : "Here’s how your family is getting on today."
+                    : "Your family’s little wins, all in one place."}
+                </p>
+              </div>
+              {!isChild && (
+                <Button onClick={() => open("chore")} className="add-chore">
+                  <Plus /> Add a chore
+                </Button>
+              )}
+              {isChild && view === "Pocket money" && (
+                <Button onClick={() => open("goal")}>
+                  <Plus />
+                  New savings goal
+                </Button>
+              )}
             </div>
-            {!isChild && (
-              <Button onClick={() => open("chore")} className="add-chore">
-                <Plus /> Add a chore
-              </Button>
-            )}
-            {isChild && view === "Pocket money" && (
-              <Button onClick={() => open("goal")}>
-                <Plus />
-                New savings goal
-              </Button>
-            )}
-          </div>
+          )}
 
           {view === "My Buddy" &&
             isChild &&
@@ -1433,6 +1446,7 @@ export function Dashboard({
                 childMember={activeChildMember}
                 avatarDef={activeBuddyAvatarDef}
                 buddy={activeBuddyState}
+                allBuddies={data.buddies}
                 childChores={activeChildChores}
                 allChores={data.state.chores}
                 siblings={activeSiblings}
@@ -1564,6 +1578,7 @@ export function Dashboard({
                     childName={activeChildMember.name}
                     avatarDef={activeBuddyAvatarDef}
                     buddy={activeBuddyState}
+                    allBuddies={data.buddies}
                     childChores={activeChildChores}
                     allChores={data.state.chores}
                     siblings={activeSiblings}
@@ -1819,6 +1834,7 @@ export function Dashboard({
                                       <AvatarBadge
                                         avatar={member(c.childId)?.avatar}
                                         name={member(c.childId)?.name}
+                                        wearables={wearablesFor(c.childId)}
                                         size="xs"
                                       />
                                       {member(c.childId)?.name}
@@ -1896,7 +1912,13 @@ export function Dashboard({
                             className={child === m.id ? "selected" : ""}
                             onClick={() => setChild(m.id)}
                           >
-                            <AvatarBadge avatar={m.avatar} name={m.name} size="xs" /> {m.name}
+                            <AvatarBadge
+                              avatar={m.avatar}
+                              name={m.name}
+                              wearables={wearablesFor(m.id)}
+                              size="xs"
+                            />{" "}
+                            {m.name}
                           </Button>
                         ))}
                       </div>
@@ -1940,6 +1962,7 @@ export function Dashboard({
                               <AvatarBadge
                                 avatar={m.avatar}
                                 name={m.name}
+                                wearables={wearablesFor(m.id)}
                                 size="lg"
                                 className="child-avatar"
                               />
@@ -2202,6 +2225,7 @@ export function Dashboard({
                           <AvatarBadge
                             avatar={m.avatar}
                             name={m.name}
+                            wearables={wearablesFor(m.id)}
                             size="lg"
                             className="child-avatar"
                           />
@@ -2403,6 +2427,7 @@ export function Dashboard({
                       <AvatarBadge
                         avatar={m.avatar}
                         name={m.name}
+                        wearables={wearablesFor(m.id)}
                         size="lg"
                         className="child-avatar"
                       />
@@ -2558,15 +2583,17 @@ export function Dashboard({
             </section>
           )}
 
-          <footer className="dashboard-footer">
-            <span>
-              <Sprout size={14} /> Made for little wins and happy families.
-            </span>
-            <span>
-              All amounts in GBP (£) <span className="footer-dot">·</span> A little better,
-              together.
-            </span>
-          </footer>
+          {!isBuddyStudio && (
+            <footer className="dashboard-footer">
+              <span>
+                <Sprout size={14} /> Made for little wins and happy families.
+              </span>
+              <span>
+                All amounts in GBP (£) <span className="footer-dot">·</span> A little better,
+                together.
+              </span>
+            </footer>
+          )}
         </main>
       </div>
 
@@ -3123,7 +3150,12 @@ export function Dashboard({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <AvatarBadge avatar={c.avatar} name={c.name} size="md" />
+                          <AvatarBadge
+                            avatar={c.avatar}
+                            name={c.name}
+                            wearables={wearablesFor(c.id)}
+                            size="md"
+                          />
                           <div>
                             <strong className="text-base">{c.name}’s weekly budget</strong>
                             <small className="block text-xs text-muted-foreground">

@@ -18,6 +18,245 @@ import {
 
 export type BuddyPropSlot = "floor" | "left" | "right" | "wall";
 
+export type BuddyWearableSlot = "hat" | "glasses" | "neck" | "hand";
+
+export type BuddyWearableDef = {
+  id: string;
+  name: string;
+  slot: BuddyWearableSlot;
+  price: number;
+  imageUrl: string;
+  description: string;
+  /** Whether item renders behind the character sprite (e.g. Superhero Cape) */
+  layer?: "front" | "back";
+  /** Fine-tuned width multiplier relative to avatar's calibrated slot width */
+  scaleMult?: number;
+  /** CSS translateY percentage from anchor point (e.g. -85 sits snugly above head point) */
+  seatY?: number;
+  /** Extra rotation in degrees */
+  extraRot?: number;
+};
+
+export const BUDDY_WEARABLES: BuddyWearableDef[] = [
+  // Headwear (8) — ALL earned with Care Stars (zero free starters!)
+  {
+    id: "hat-party-hat",
+    name: "Polka-Dot Party Hat",
+    slot: "hat",
+    price: 25,
+    imageUrl: "/buddy/wearables/hat-party-hat.webp",
+    description: "Festive pastel cone hat with a fluffy sunny pom-pom",
+    scaleMult: 0.96,
+    seatY: -86,
+  },
+  {
+    id: "hat-flower-crown",
+    name: "Blossom Flower Crown",
+    slot: "hat",
+    price: 30,
+    imageUrl: "/buddy/wearables/hat-flower-crown.webp",
+    description: "Pastel daisy and pink blossom wreath sitting neatly on the brow",
+    scaleMult: 1.18,
+    seatY: -54,
+  },
+  {
+    id: "hat-baseball-cap",
+    name: "Star Baseball Cap",
+    slot: "hat",
+    price: 35,
+    imageUrl: "/buddy/wearables/hat-baseball-cap.webp",
+    description: "Sporty red-and-cream cap with a golden star badge",
+    scaleMult: 1.12,
+    seatY: -66,
+  },
+  {
+    id: "hat-rainbow-beanie",
+    name: "Rainbow Knit Beanie",
+    slot: "hat",
+    price: 35,
+    imageUrl: "/buddy/wearables/hat-rainbow-beanie.webp",
+    description: "Cosy pastel rainbow knit hat topped with a soft pom-pom",
+    scaleMult: 1.06,
+    seatY: -72,
+  },
+  {
+    id: "hat-chef-hat",
+    name: "Little Chef Toque",
+    slot: "hat",
+    price: 40,
+    imageUrl: "/buddy/wearables/hat-chef-hat.webp",
+    description: "Puffy white chef hat for kitchen helper superstars",
+    scaleMult: 1.06,
+    seatY: -82,
+  },
+  {
+    id: "hat-safari-explorer",
+    name: "Explorer Safari Hat",
+    slot: "hat",
+    price: 45,
+    imageUrl: "/buddy/wearables/hat-safari-explorer.webp",
+    description: "Adventure hat with an emerald band for outdoor missions",
+    scaleMult: 1.32,
+    seatY: -72,
+  },
+  {
+    id: "hat-wizard-star",
+    name: "Starry Wizard Hat",
+    slot: "hat",
+    price: 55,
+    imageUrl: "/buddy/wearables/hat-wizard-star.webp",
+    description: "Magical purple witch & wizard hat twinkling with gold stars",
+    scaleMult: 1.36,
+    seatY: -78,
+  },
+  {
+    id: "hat-star-crown",
+    name: "Golden Royal Crown",
+    slot: "hat",
+    price: 65,
+    imageUrl: "/buddy/wearables/hat-star-crown.webp",
+    description: "Shiny jewelled gold star crown fit for a Chore Champion",
+    scaleMult: 1.04,
+    seatY: -84,
+  },
+
+  // Eyewear (4)
+  {
+    id: "glasses-round-clever",
+    name: "Clever Round Glasses",
+    slot: "glasses",
+    price: 30,
+    imageUrl: "/buddy/wearables/glasses-round-clever.webp",
+    description: "Glossy gold-rimmed scholar glasses with clear anime lenses",
+    scaleMult: 1.0,
+    seatY: -50,
+  },
+  {
+    id: "glasses-heart-pink",
+    name: "Pink Heart Shades",
+    slot: "glasses",
+    price: 35,
+    imageUrl: "/buddy/wearables/glasses-heart-pink.webp",
+    description: "Sparkly kawaii rose heart-shaped sunglasses",
+    scaleMult: 1.02,
+    seatY: -50,
+  },
+  {
+    id: "glasses-star-shades",
+    name: "Cool Star Shades",
+    slot: "glasses",
+    price: 40,
+    imageUrl: "/buddy/wearables/glasses-star-shades.webp",
+    description: "Golden star-shaped aqua sunglasses for superstar helpers",
+    scaleMult: 1.05,
+    seatY: -50,
+  },
+  {
+    id: "glasses-aviator-goggles",
+    name: "Explorer Goggles",
+    slot: "glasses",
+    price: 45,
+    imageUrl: "/buddy/wearables/glasses-aviator-goggles.webp",
+    description: "Brass-and-sky-blue aviator goggles ready for adventure",
+    scaleMult: 1.02,
+    seatY: -50,
+  },
+
+  // Neckwear & Capes (4)
+  {
+    id: "neck-polka-bowtie",
+    name: "Polka-Dot Bowtie",
+    slot: "neck",
+    price: 25,
+    imageUrl: "/buddy/wearables/neck-polka-bowtie.webp",
+    description: "Plump coral-pink bowtie with cheerful cream polka dots",
+    layer: "front",
+    scaleMult: 1.0,
+    seatY: -22,
+  },
+  {
+    id: "neck-striped-scarf",
+    name: "Rainbow Cosy Scarf",
+    slot: "neck",
+    price: 35,
+    imageUrl: "/buddy/wearables/neck-striped-scarf.webp",
+    description: "Snuggly pastel rainbow knitted scarf for chilly days",
+    layer: "front",
+    scaleMult: 1.38,
+    seatY: -26,
+  },
+  {
+    id: "neck-gold-medal",
+    name: "Chore Hero Medal",
+    slot: "neck",
+    price: 45,
+    imageUrl: "/buddy/wearables/neck-gold-medal.webp",
+    description: "Shiny golden star medal on a blue-and-gold champion ribbon",
+    layer: "front",
+    scaleMult: 0.92,
+    seatY: -12,
+  },
+  {
+    id: "neck-hero-cape",
+    name: "Red Superhero Cape",
+    slot: "neck",
+    price: 55,
+    imageUrl: "/buddy/wearables/neck-hero-cape.webp",
+    description: "Flowing crimson superhero cape worn proudly behind the shoulders",
+    layer: "back",
+    scaleMult: 1.0,
+    seatY: 0,
+  },
+
+  // Handheld Props (4)
+  {
+    id: "hand-mini-football",
+    name: "Mini Football",
+    slot: "hand",
+    price: 30,
+    imageUrl: "/buddy/wearables/hand-mini-football.webp",
+    description: "Glossy classic football ready for a quick kickabout",
+    scaleMult: 0.92,
+    seatY: -50,
+  },
+  {
+    id: "hand-balloon-bunch",
+    name: "Pastel Balloons",
+    slot: "hand",
+    price: 35,
+    imageUrl: "/buddy/wearables/hand-balloon-bunch.webp",
+    description: "Bunch of glossy heart, star, and aqua celebration balloons",
+    scaleMult: 1.18,
+    seatY: -82,
+  },
+  {
+    id: "hand-magic-wand",
+    name: "Starry Magic Wand",
+    slot: "hand",
+    price: 45,
+    imageUrl: "/buddy/wearables/hand-magic-wand.webp",
+    description: "Magical winged crystal star wand with pastel ribbon bow",
+    scaleMult: 1.05,
+    seatY: -65,
+    extraRot: 10,
+  },
+  {
+    id: "hand-gold-trophy",
+    name: "Golden Star Trophy",
+    slot: "hand",
+    price: 60,
+    imageUrl: "/buddy/wearables/hand-gold-trophy.webp",
+    description: "Gleaming golden champion cup for top family helpers",
+    scaleMult: 1.02,
+    seatY: -62,
+  },
+];
+
+export function getWearableById(id?: string): BuddyWearableDef | undefined {
+  if (!id) return undefined;
+  return BUDDY_WEARABLES.find((w) => w.id === id);
+}
+
 export type BuddyHabitatDef = {
   id: string;
   name: string;
@@ -572,6 +811,8 @@ export type BuddyState = {
   unlockedHabitatIds: string[];
   equippedProps: Partial<Record<BuddyPropSlot, string>>;
   unlockedPropIds: string[];
+  equippedWearables?: Partial<Record<BuddyWearableSlot, string>>;
+  unlockedWearableIds?: string[];
   equippedAuraId: BuddyAuraId;
   unlockedAuraIds: BuddyAuraId[];
   unlockedTrickIds: BuddyTrickId[];
@@ -705,6 +946,8 @@ export function createDefaultBuddyState(
     unlockedHabitatIds: freeHabitats,
     equippedProps: {},
     unlockedPropIds: [],
+    equippedWearables: {},
+    unlockedWearableIds: [],
     equippedAuraId: "none",
     unlockedAuraIds: ["none"],
     unlockedTrickIds: ["hop"],
@@ -953,6 +1196,11 @@ export function normalizeBuddyState(
     equippedProps:
       raw.equippedProps && typeof raw.equippedProps === "object" ? { ...raw.equippedProps } : {},
     unlockedPropIds: Array.isArray(raw.unlockedPropIds) ? raw.unlockedPropIds : [],
+    equippedWearables:
+      raw.equippedWearables && typeof raw.equippedWearables === "object"
+        ? { ...raw.equippedWearables }
+        : {},
+    unlockedWearableIds: Array.isArray(raw.unlockedWearableIds) ? raw.unlockedWearableIds : [],
     equippedAuraId: raw.equippedAuraId ?? "none",
     unlockedAuraIds: Array.from(
       new Set(["none", ...(Array.isArray(raw.unlockedAuraIds) ? raw.unlockedAuraIds : [])]),
@@ -1226,11 +1474,34 @@ export function applyClaimPaydayParty(
 
 export function applyBuyItem(
   state: BuddyState,
-  category: "habitat" | "prop" | "snack" | "toy" | "aura" | "trick" | "friend",
+  category: "habitat" | "prop" | "wearable" | "snack" | "toy" | "aura" | "trick" | "friend",
   itemId: string,
   now = new Date(),
 ): BuddyState {
   const nowIso = now.toISOString();
+
+  if (category === "wearable") {
+    const item = BUDDY_WEARABLES.find((w) => w.id === itemId);
+    if (!item) throw new Error("Accessory not found");
+    const owned = state.unlockedWearableIds ?? [];
+    const equipped = state.equippedWearables ?? {};
+    if (owned.includes(itemId)) {
+      const currentlyEquipped = equipped[item.slot] === itemId;
+      const nextEquipped = { ...equipped };
+      if (currentlyEquipped) delete nextEquipped[item.slot];
+      else nextEquipped[item.slot] = itemId;
+      return { ...state, equippedWearables: nextEquipped, updatedAt: nowIso };
+    }
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedWearableIds: [...owned, itemId],
+      equippedWearables: { ...equipped, [item.slot]: itemId },
+      xp: state.xp + 12,
+      updatedAt: nowIso,
+    };
+  }
 
   if (category === "habitat") {
     const item = BUDDY_HABITATS.find((h) => h.id === itemId);

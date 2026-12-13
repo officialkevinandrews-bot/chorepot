@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
+  Check,
   Flame,
   Gift,
   Heart,
@@ -9,12 +11,11 @@ import {
   Sun,
   Volume2,
   VolumeX,
-  ArrowRight,
-  Check,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { avatarImageUrl, type ChildAvatarDef } from "./avatars";
+import { type ChildAvatarDef } from "./avatars";
+import { BuddyCharacter, type EquippedWearables } from "./buddy-character";
 import {
   BUDDY_SNACKS,
   buildBuddySpeech,
@@ -26,10 +27,12 @@ import {
   getPropById,
   getSnackById,
   getTimeOfDay,
+  getWearableById,
   localDateKey,
   resolveStageVisitor,
   type BuddyState,
   type BuddyTrickId,
+  type BuddyWearableDef,
 } from "./buddy";
 import { playBuddySound } from "./buddy-sounds";
 import type { Chore, Member } from "./model";
@@ -47,12 +50,17 @@ export function BuddyStage({
   childName,
   avatarDef,
   buddy,
+  allBuddies,
   childChores,
   allChores,
   siblings,
   compact = false,
+  studioMode = false,
   activeEffect,
   speechOverride,
+  previewWearable,
+  onBuyPreviewWearable,
+  onClearPreviewWearable,
   onPet,
   onToggleSound,
   onSaveNickname,
@@ -61,12 +69,17 @@ export function BuddyStage({
   childName: string;
   avatarDef: ChildAvatarDef;
   buddy: BuddyState;
+  allBuddies?: Record<string, BuddyState> | undefined;
   childChores: Chore[];
   allChores: Chore[];
   siblings: Member[];
   compact?: boolean;
+  studioMode?: boolean;
   activeEffect?: StageAnimEffect | null;
   speechOverride?: string | null;
+  previewWearable?: BuddyWearableDef | null;
+  onBuyPreviewWearable?: (item: BuddyWearableDef) => void;
+  onClearPreviewWearable?: () => void;
   onPet: () => void;
   onToggleSound: () => void;
   onSaveNickname?: (nickname: string) => void;
@@ -100,8 +113,22 @@ export function BuddyStage({
   const wallProp = getPropById(buddy.equippedProps.wall);
 
   const visitor = resolveStageVisitor({ buddy, siblings, allChores });
+  const visitorSibling = visitor?.isSibling
+    ? siblings.find((s) => s.name === visitor.label)
+    : undefined;
+  const visitorWearables = visitorSibling
+    ? allBuddies?.[visitorSibling.id]?.equippedWearables
+    : undefined;
+
+  const effectiveWearables: EquippedWearables = {
+    ...(buddy.equippedWearables ?? {}),
+    ...(previewWearable ? { [previewWearable.slot]: previewWearable.id } : {}),
+  };
+
   const defaultSpeech = buildBuddySpeech({ childName, avatarDef, buddy, childChores });
-  const speechText = speechOverride || defaultSpeech;
+  const speechText = previewWearable
+    ? `Ooh! How do I look in the ${previewWearable.name}? ✨`
+    : speechOverride || defaultSpeech;
 
   const animClass = (() => {
     if (localPetBurst) return "anim-pet";
@@ -157,7 +184,7 @@ export function BuddyStage({
 
   return (
     <div
-      className={`buddy-stage ${compact ? "is-compact" : "is-full"} tod-${tod} ${habitat.isDarkScene ? "is-dark-scene" : ""}`}
+      className={`buddy-stage ${compact ? "is-compact" : studioMode ? "is-studio" : "is-full"} tod-${tod} ${habitat.isDarkScene ? "is-dark-scene" : ""}`}
       aria-label={`${displayName}'s ${habitat.name} habitat`}
     >
       {/* 1. Habitat backdrop */}
@@ -186,13 +213,13 @@ export function BuddyStage({
           </span>
           {buddy.streakDays > 0 && (
             <span className="buddy-hud-pill buddy-hud-streak" title="Daily check-in streak">
-              <Flame size={13} /> {buddy.streakDays}d
+              <Flame size={12} /> {buddy.streakDays}d
             </span>
           )}
         </div>
         <div className="buddy-hud-right">
           <span className="buddy-hud-pill buddy-hud-stars" title="Care Stars (spend in Buddy Shop)">
-            <Star size={13} fill="currentColor" /> {buddy.stars}
+            <Star size={12} fill="currentColor" /> {buddy.stars}
           </span>
           <button
             type="button"
@@ -223,19 +250,20 @@ export function BuddyStage({
         </div>
       </div>
 
-      {/* 6. Playdate / Sibling Visitor */}
+      {/* 6. Playdate / Sibling Visitor (with sibling's own wearables!) */}
       {visitor && (
         <div className="buddy-visitor" title={visitor.caption}>
           <span className="buddy-visitor-tag">
             {visitor.isSibling ? "👋 " : "✨ "}
             {visitor.label}
           </span>
-          <img
-            src={avatarImageUrl(visitor.avatarDef.key)}
-            alt={visitor.avatarDef.name}
-            className="buddy-visitor-img"
-            draggable={false}
-          />
+          <div className="buddy-visitor-char">
+            <BuddyCharacter
+              avatarKey={visitor.avatarDef.key}
+              alt={visitor.avatarDef.name}
+              wearables={visitorWearables}
+            />
+          </div>
         </div>
       )}
 
@@ -276,7 +304,7 @@ export function BuddyStage({
         </div>
       )}
 
-      {/* 9. Main Full-Body Interactive Character */}
+      {/* 9. Main Full-Body Interactive Character + Calibrated Wearables */}
       <div className="buddy-actor-slot">
         <div className="buddy-ground-shadow" aria-hidden="true" />
         <button
@@ -286,11 +314,11 @@ export function BuddyStage({
           aria-label={`Pet ${displayName}`}
           title={`Tap to pet ${displayName}!`}
         >
-          <img
-            src={avatarImageUrl(avatarDef.key)}
+          <BuddyCharacter
+            avatarKey={avatarDef.key}
             alt={displayName}
-            className="buddy-actor-img"
-            draggable={false}
+            wearables={effectiveWearables}
+            className="buddy-actor-char"
           />
         </button>
 
@@ -358,7 +386,16 @@ export function BuddyStage({
         )}
       </div>
 
-      {/* 10. Bottom Nameplate */}
+      {/* 10. Overlaid Mini-Vitals Pill for compact mobile/landscape Buddy Studio */}
+      {studioMode && (
+        <div className="buddy-stage-overlay-vitals" aria-label="Buddy care meters">
+          <span title="Happy">💖 {live.mood}%</span>
+          <span title="Energy">⚡ {live.energy}%</span>
+          <span title="Sparkle">✨ {live.sparkle}%</span>
+        </div>
+      )}
+
+      {/* 11. Bottom Nameplate */}
       <div className="buddy-stage-nameplate">
         {editingNick ? (
           <form
@@ -410,8 +447,41 @@ export function BuddyStage({
         )}
       </div>
 
-      {/* 11. Pending Celebration Toast Banner (Parent approval / Bonus treat / Sibling cheer!) */}
-      {buddy.pendingCelebration && onDismissCelebration && (
+      {/* 12. Live Try-On Preview Banner for locked wearables */}
+      {previewWearable && onClearPreviewWearable && (
+        <div className="buddy-tryon-banner" role="status">
+          <span className="truncate text-xs font-bold">
+            👀 Trying on: <strong>{previewWearable.name}</strong>
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onBuyPreviewWearable && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                disabled={buddy.stars < previewWearable.price}
+                onClick={() => onBuyPreviewWearable(previewWearable)}
+              >
+                {buddy.stars >= previewWearable.price
+                  ? `Buy · ${previewWearable.price}⭐`
+                  : `Need ${previewWearable.price}⭐`}
+              </Button>
+            )}
+            <button
+              type="button"
+              className="buddy-hud-icon-btn"
+              onClick={onClearPreviewWearable}
+              aria-label="Stop trying on"
+              title="Stop preview"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 13. Pending Celebration Toast Banner (Parent approval / Bonus treat / Sibling cheer!) */}
+      {!previewWearable && buddy.pendingCelebration && onDismissCelebration && (
         <div className="buddy-celebration-banner" role="status">
           <div className="min-w-0 flex-1">
             <div className="buddy-celebration-title">🎉 {buddy.pendingCelebration.title}</div>
@@ -440,6 +510,7 @@ export function BuddyOverviewHero({
   childName,
   avatarDef,
   buddy,
+  allBuddies,
   childChores,
   allChores,
   siblings,
@@ -455,6 +526,7 @@ export function BuddyOverviewHero({
   childName: string;
   avatarDef: ChildAvatarDef;
   buddy: BuddyState;
+  allBuddies?: Record<string, BuddyState> | undefined;
   childChores: Chore[];
   allChores: Chore[];
   siblings: Member[];
@@ -492,7 +564,6 @@ export function BuddyOverviewHero({
   const chest = getDailyChestProgress(childChores, buddy);
   const displayName = getBuddyDisplayName(buddy, avatarDef);
 
-  // Pick best available snack for quick feed (favourite first!)
   const ownedSnackIds = Object.entries(buddy.snackInventory)
     .filter(([, count]) => count > 0)
     .map(([id]) => id);
@@ -502,12 +573,17 @@ export function BuddyOverviewHero({
   const quickSnack = quickSnackId ? getSnackById(quickSnackId) : undefined;
   const totalSnacks = Object.values(buddy.snackInventory).reduce((s, n) => s + n, 0);
 
+  const wornList = Object.values(buddy.equippedWearables ?? {})
+    .map((id) => getWearableById(id))
+    .filter((w): w is BuddyWearableDef => Boolean(w));
+
   return (
     <section className="buddy-overview-card" aria-label="Your ChorePot Buddy">
       <BuddyStage
         childName={childName}
         avatarDef={avatarDef}
         buddy={buddy}
+        allBuddies={allBuddies}
         childChores={childChores}
         allChores={allChores}
         siblings={siblings}
@@ -553,6 +629,18 @@ export function BuddyOverviewHero({
               <div className="buddy-meter-fill is-sparkle" style={{ width: `${live.sparkle}%` }} />
             </div>
           </div>
+
+          {wornList.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pt-1 text-[11px] font-semibold text-muted-foreground">
+              <span>Wearing:</span>
+              {wornList.map((w) => (
+                <span key={w.id} className="buddy-parent-pill">
+                  <img src={w.imageUrl} alt="" className="h-3.5 w-3.5 object-contain" />
+                  {w.name}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="buddy-overview-actions">
@@ -642,7 +730,7 @@ export function BuddyOverviewHero({
           )}
 
           <Button type="button" size="sm" className="ml-auto" onClick={onOpenBuddyDen}>
-            <Sparkles size={14} /> My Buddy Den <ArrowRight size={14} />
+            <Sparkles size={14} /> Open Buddy Studio <ArrowRight size={14} />
           </Button>
         </div>
       </div>
