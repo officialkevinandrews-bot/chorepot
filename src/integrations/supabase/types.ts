@@ -23,6 +23,7 @@ export type Database = {
           id: string
           role: string
         }
+        ComputedFields: never
         Insert: {
           code?: string
           email?: string | null
@@ -54,21 +55,22 @@ export type Database = {
           code: string
           id: string
           name: string
-          state: Json
+          state: NonNullable<Json>
           version: number
         }
+        ComputedFields: never
         Insert: {
           code?: string
           id?: string
           name: string
-          state?: Json
+          state?: NonNullable<Json>
           version?: number
         }
         Update: {
           code?: string
           id?: string
           name?: string
-          state?: Json
+          state?: NonNullable<Json>
           version?: number
         }
         Relationships: []
@@ -78,19 +80,20 @@ export type Database = {
           avatar: string
           id: string
           name: string
-          preferences: Json
+          preferences: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           avatar?: string
           id: string
           name?: string
-          preferences?: Json
+          preferences?: NonNullable<Json>
         }
         Update: {
           avatar?: string
           id?: string
           name?: string
-          preferences?: Json
+          preferences?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -99,6 +102,7 @@ export type Database = {
           token: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           token: string
           user_id: string
@@ -116,6 +120,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           household_id: string
           id?: string
