@@ -267,14 +267,14 @@ describe("Child theme colours & APK detection", () => {
 
   it("defaults isRunningInApk and tryNativeAndroidShare to false in normal browser environments", () => {
     expect(isRunningInApk()).toBe(false);
-    expect(tryNativeAndroidShare("Join", "Hello", "https://chorepot.app")).toBe(false);
+    expect(tryNativeAndroidShare("Join", "Hello", "https://chorepot.co.uk")).toBe(false);
   });
 
   it("builds consistent Android APK download URLs", () => {
     expect(ANDROID_APK_PATH).toBe("/downloads/chorepot.apk");
     expect(ANDROID_APK_FILENAME).toMatch(/\.apk$/);
-    expect(androidApkDownloadUrl("https://tidy-tasks-pocket-pals.lovable.app/")).toBe(
-      "https://tidy-tasks-pocket-pals.lovable.app/downloads/chorepot.apk",
+    expect(androidApkDownloadUrl("https://chorepot.co.uk/")).toBe(
+      "https://chorepot.co.uk/downloads/chorepot.apk",
     );
   });
 
@@ -289,9 +289,9 @@ describe("Child theme colours & APK detection", () => {
     };
     try {
       expect(
-        tryNativeAndroidShare("Chorepot", "Join us", "https://chorepot.app/auth?code=123"),
+        tryNativeAndroidShare("Chorepot", "Join us", "https://chorepot.co.uk/auth?code=123"),
       ).toBe(true);
-      expect(shared).toEqual(["Chorepot", "Join us", "https://chorepot.app/auth?code=123"]);
+      expect(shared).toEqual(["Chorepot", "Join us", "https://chorepot.co.uk/auth?code=123"]);
     } finally {
       delete (window as unknown as { ChorepotAndroid?: unknown }).ChorepotAndroid;
     }

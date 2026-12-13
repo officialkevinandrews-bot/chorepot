@@ -65,15 +65,12 @@ export function tryNativeAndroidShare(title: string, text: string, url: string):
 }
 
 export const ANDROID_APK_PATH = "/downloads/chorepot.apk";
-export const ANDROID_APK_FILENAME = "Chorepot-v1.0.7.apk";
-export const ANDROID_APK_VERSION = "1.0.7";
+export const ANDROID_APK_FILENAME = "Chorepot-v1.0.8.apk";
+export const ANDROID_APK_VERSION = "1.0.8";
 
 export function androidApkDownloadUrl(origin?: string): string {
   const base =
-    origin ??
-    (typeof window !== "undefined"
-      ? window.location.origin
-      : "https://tidy-tasks-pocket-pals.lovable.app");
+    origin ?? (typeof window !== "undefined" ? window.location.origin : "https://chorepot.co.uk");
   return `${base.replace(/\/+$/, "")}${ANDROID_APK_PATH}`;
 }
 

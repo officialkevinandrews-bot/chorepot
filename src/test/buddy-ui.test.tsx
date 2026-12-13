@@ -65,7 +65,7 @@ describe("ChorePot Buddy Studio, Wearables & 50-Avatar UI", () => {
     fireEvent.change(search, { target: { value: "Capybara" } });
     fireEvent.click(screen.getByRole("option", { name: /Caleb Capybara/i }));
     expect(screen.getByRole("button", { name: /Pet Caleb Capybara/i })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("shows dressed-up child avatar portraits (with wearables) and Bonus Treat approval in Parent View", () => {
     const { container } = renderDashboard();

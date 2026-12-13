@@ -12,20 +12,24 @@ class ChorepotUrlsTest {
             ChorepotUrls.classifyNavigation(ChorepotUrls.START_URL),
         )
         assertEquals(
-            "https://tidy-tasks-pocket-pals.lovable.app/dashboard",
+            "https://chorepot.co.uk/dashboard",
             ChorepotUrls.START_URL,
         )
         assertEquals(
             NavigationTarget.IN_APP,
-            ChorepotUrls.classifyNavigation("https://tidy-tasks-pocket-pals.lovable.app/dashboard"),
+            ChorepotUrls.classifyNavigation("https://chorepot.co.uk/dashboard"),
         )
         assertEquals(
             NavigationTarget.IN_APP,
-            ChorepotUrls.classifyNavigation("https://tidy-tasks-pocket-pals.lovable.app/auth?code=FAM246"),
+            ChorepotUrls.classifyNavigation("https://www.chorepot.co.uk/dashboard"),
+        )
+        assertEquals(
+            NavigationTarget.IN_APP,
+            ChorepotUrls.classifyNavigation("https://chorepot.co.uk/auth?code=FAM246"),
         )
         assertEquals(
             NavigationTarget.CUSTOM_TAB_OAUTH,
-            ChorepotUrls.classifyNavigation("https://tidy-tasks-pocket-pals.lovable.app/~oauth/initiate?provider=google"),
+            ChorepotUrls.classifyNavigation("https://chorepot.co.uk/~oauth/initiate?provider=google"),
         )
         assertEquals(
             NavigationTarget.CUSTOM_TAB_OAUTH,
@@ -41,7 +45,11 @@ class ChorepotUrlsTest {
         )
         assertEquals(
             NavigationTarget.EXTERNAL_BROWSER,
-            ChorepotUrls.classifyNavigation("https://tidy-tasks-pocket-pals.lovable.app/downloads/chorepot.apk"),
+            ChorepotUrls.classifyNavigation("https://chorepot.co.uk/downloads/chorepot.apk"),
+        )
+        assertEquals(
+            NavigationTarget.EXTERNAL_BROWSER,
+            ChorepotUrls.classifyNavigation("https://tidy-tasks-pocket-pals.lovable.app/dashboard"),
         )
         assertEquals(
             NavigationTarget.EXTERNAL_APP,
@@ -55,7 +63,7 @@ class ChorepotUrlsTest {
             "chorepot://oauth-callback#access_token=tok+1&refresh_token=ref%2F2",
         )
         assertEquals(
-            "https://tidy-tasks-pocket-pals.lovable.app/auth#apk_access_token=tok+1&apk_refresh_token=ref%2F2",
+            "https://chorepot.co.uk/auth#apk_access_token=tok+1&apk_refresh_token=ref%2F2",
             okUrl,
         )
 
@@ -63,7 +71,7 @@ class ChorepotUrlsTest {
             "chorepot://oauth-callback?error=access_denied",
         )
         assertEquals(
-            "https://tidy-tasks-pocket-pals.lovable.app/auth?apk_oauth_error=access_denied",
+            "https://chorepot.co.uk/auth?apk_oauth_error=access_denied",
             errUrl,
         )
 

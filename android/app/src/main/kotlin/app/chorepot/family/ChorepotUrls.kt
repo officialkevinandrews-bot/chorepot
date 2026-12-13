@@ -13,13 +13,14 @@ enum class NavigationTarget {
 }
 
 object ChorepotUrls {
-    const val BASE_URL = "https://tidy-tasks-pocket-pals.lovable.app"
+    const val BASE_URL = "https://chorepot.co.uk"
     const val START_URL = "$BASE_URL/dashboard"
-    const val APP_HOST = "tidy-tasks-pocket-pals.lovable.app"
+    const val APP_HOST = "chorepot.co.uk"
     const val CUSTOM_UA_TAG = "ChorepotAPK"
     const val OAUTH_CALLBACK_SCHEME = "chorepot"
     const val OAUTH_CALLBACK_HOST = "oauth-callback"
 
+    private val appHosts = setOf(APP_HOST, "www.$APP_HOST")
     private val externalSchemes = setOf("mailto", "tel", "sms", "whatsapp", "intent")
     private val externalAppHosts = setOf("wa.me", "api.whatsapp.com", "chat.whatsapp.com")
 
@@ -43,7 +44,7 @@ object ChorepotUrls {
             return NavigationTarget.EXTERNAL_APP
         }
 
-        if (host == APP_HOST && (path.startsWith("/~oauth") || path.startsWith("/oauth"))) {
+        if (host in appHosts && (path.startsWith("/~oauth") || path.startsWith("/oauth"))) {
             return NavigationTarget.CUSTOM_TAB_OAUTH
         }
 
@@ -57,11 +58,11 @@ object ChorepotUrls {
             return NavigationTarget.CUSTOM_TAB_OAUTH
         }
 
-        if (scheme == "https" && host == APP_HOST && path.endsWith(".apk")) {
+        if (scheme == "https" && host in appHosts && path.endsWith(".apk")) {
             return NavigationTarget.EXTERNAL_BROWSER
         }
 
-        if (scheme == "https" && host == APP_HOST) {
+        if (scheme == "https" && host in appHosts) {
             return NavigationTarget.IN_APP
         }
 

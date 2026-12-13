@@ -1076,7 +1076,8 @@ export function Dashboard({
   }
 
   function shareInvite(code: string, channel: "whatsapp" | "native" | "email", email = "") {
-    const origin = typeof window === "undefined" ? "https://chorepot.app" : window.location.origin;
+    const origin =
+      typeof window === "undefined" ? "https://chorepot.co.uk" : window.location.origin;
     const link = `${origin}/auth?code=${code}`;
     const message = `Join our family on Chorepot! Tap this link to sign up: ${link} (or enter invite code: ${code})`;
 
@@ -1249,7 +1250,7 @@ export function Dashboard({
   }
 
   const familyInviteOrigin =
-    typeof window === "undefined" ? "https://chorepot.app" : window.location.origin;
+    typeof window === "undefined" ? "https://chorepot.co.uk" : window.location.origin;
 
   return (
     <div

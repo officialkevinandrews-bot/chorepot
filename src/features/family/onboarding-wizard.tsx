@@ -278,7 +278,8 @@ export function OnboardingWizard({
   }
 
   function shareInvite(inv: PendingInvite, channel: "whatsapp" | "native" | "email") {
-    const origin = typeof window === "undefined" ? "https://chorepot.app" : window.location.origin;
+    const origin =
+      typeof window === "undefined" ? "https://chorepot.co.uk" : window.location.origin;
     const link = `${origin}/auth?code=${inv.code}`;
     const roleLabel = inv.role === "co_parent" ? "as a Co-parent" : "";
     const msg = `Hi ${inv.name}! Join ${familyName || "our family"} on Chorepot ${roleLabel}: ${link} (or use code: ${inv.code})`;
@@ -375,7 +376,7 @@ export function OnboardingWizard({
     }
   }
 
-  const origin = typeof window === "undefined" ? "https://chorepot.app" : window.location.origin;
+  const origin = typeof window === "undefined" ? "https://chorepot.co.uk" : window.location.origin;
 
   const visibleCategories =
     starterCategoryFilter === "all"
