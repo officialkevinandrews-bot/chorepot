@@ -23,18 +23,30 @@ import {
   applyBuddyEvents,
   applyClaimDailyChest,
   applyClaimPaydayParty,
+  applyClearHabitatLayout,
   applyDailyCheckIn,
   applyFeedSnack,
   applyPetBuddy,
+  applyPlaceProp,
+  applyRemovePlacedProp,
+  applySetWearableColor,
+  applyUpdatePlacedProp,
   applyUseToy,
   buildBuddySpeech,
   careStarsForChore,
   computeBondRank,
   computeLiveBuddyStats,
   createDefaultBuddyState,
+  getActiveHabitatLayout,
   getDailyChestProgress,
+  getOwnedPropCount,
+  getPlacedPropCount,
+  normalizeBuddyState,
   type BuddyEvent,
+  type BuddyState,
 } from "../features/family/buddy";
+import { getItemColorZones } from "../features/family/buddy-color-zones";
+import { recolorRgbaBuffer } from "../features/family/buddy-recolor";
 import { resolveEffectiveChildAvatar } from "../features/family/family-client";
 import { currentWeekKey, today, type Chore } from "../features/family/model";
 
@@ -284,20 +296,46 @@ describe("ChorePot Buddy Tamagotchi Engine", () => {
     expect(state.equippedHabitatId).toBe("treehouse-loft");
     expect(state.stars).toBe(starsBefore - 60);
 
+    // Purchase-per-copy habitat props: buying copy #1 and copy #2 charges stars each time & places both
+    state.stars = 100;
     state = applyBuyItem(state, "prop", "rug-rainbow", now);
-    expect(state.equippedProps.floor).toBe("rug-rainbow");
-    // Toggling owned prop removes it cleanly
+    expect(getOwnedPropCount(state, "rug-rainbow")).toBe(1);
+    expect(getPlacedPropCount(state, "rug-rainbow")).toBe(1);
+    expect(state.stars).toBe(75);
+    // Cannot place a 2nd copy before purchasing one!
+    expect(() => applyPlaceProp(state, "rug-rainbow", undefined, now)).toThrow(/buy another copy/i);
+    // Buying a 2nd copy increments owned inventory to 2 and places copy #2
     state = applyBuyItem(state, "prop", "rug-rainbow", now);
-    expect(state.equippedProps.floor).toBeUndefined();
+    expect(getOwnedPropCount(state, "rug-rainbow")).toBe(2);
+    expect(getPlacedPropCount(state, "rug-rainbow")).toBe(2);
+    expect(state.stars).toBe(50);
+
+    // Removing 1 placed copy frees it back into inventory so it can be placed again without re-buying
+    const placedUid = getActiveHabitatLayout(state)[0]!.uid;
+    state = applyRemovePlacedProp(state, placedUid, now);
+    expect(getPlacedPropCount(state, "rug-rainbow")).toBe(1);
+    const placedAgain = applyPlaceProp(state, "rug-rainbow", { x: 32, y: 76 }, now);
+    state = placedAgain.next;
+    expect(getPlacedPropCount(state, "rug-rainbow")).toBe(2);
+    expect(placedAgain.placed.x).toBe(32);
+
+    // Per-habitat independent layouts: switching habitats keeps each room's decorated layout separate!
+    state = applyBuyItem(state, "habitat", "cosy-bedroom", now);
+    expect(getActiveHabitatLayout(state, "cosy-bedroom")).toHaveLength(0);
+    expect(getActiveHabitatLayout(state, "treehouse-loft")).toHaveLength(2);
+    state = applyPlaceProp(state, "rug-rainbow", { x: 65, y: 80 }, now).next;
+    expect(getActiveHabitatLayout(state, "cosy-bedroom")).toHaveLength(1);
+    expect(getActiveHabitatLayout(state, "treehouse-loft")).toHaveLength(2);
 
     state = applyBuyItem(state, "friend", "freddie-fox", now);
     expect(state.activeVisitorKey).toBe("freddie-fox");
 
-    // Earnable wearables: buy, equip, take off, re-equip
+    // Earnable wearables: buy with custom Try-On RGB colours, equip, take off, re-equip
     state.stars = 100;
-    state = applyBuyItem(state, "wearable", "hat-star-crown", now);
+    state = applyBuyItem(state, "wearable", "hat-star-crown", now, { z0: "#38bdf8" });
     expect(state.unlockedWearableIds).toContain("hat-star-crown");
     expect(state.equippedWearables?.hat).toBe("hat-star-crown");
+    expect(state.wearableColors?.["hat-star-crown"]?.["z0"]).toBe("#38bdf8");
     expect(state.stars).toBe(35);
     // Toggling an owned wearable takes it off cleanly without re-charging
     state = applyBuyItem(state, "wearable", "hat-star-crown", now);
@@ -306,6 +344,73 @@ describe("ChorePot Buddy Tamagotchi Engine", () => {
 
     const rank = computeBondRank(state.xp);
     expect(rank.level).toBeGreaterThanOrEqual(2);
+  });
+
+  it("extracts multi-zone colour maps, recolours zones preserving dark outlines, and migrates legacy dens/capes", () => {
+    for (const w of BUDDY_WEARABLES) {
+      expect(getItemColorZones(w.id).length, `Missing colour zones for ${w.id}`).toBeGreaterThan(0);
+    }
+    for (const p of BUDDY_PROPS) {
+      expect(getItemColorZones(p.id).length, `Missing colour zones for ${p.id}`).toBeGreaterThan(0);
+    }
+
+    // Recolouring a bright crimson cape pixel shifts it to blue while leaving dark-brown ink outline untouched!
+    const capeZones = getItemColorZones("neck-hero-cape");
+    const buf = new Uint8ClampedArray([
+      195,
+      50,
+      50,
+      255, // crimson cape pixel
+      48,
+      30,
+      22,
+      255, // dark-brown anime outline pixel
+    ]);
+    recolorRgbaBuffer(buf, capeZones, { z0: "#2563eb" });
+    expect(buf[2]).toBeGreaterThan(buf[0]!); // crimson turned blue!
+    expect(buf[4]).toBe(48); // dark-brown outline preserved!
+    expect(buf[5]).toBe(30);
+    expect(buf[6]).toBe(22);
+
+    // Legacy migration: cape in "neck" moves to "back" and legacy equippedProps become freeform placed items
+    const migrated = normalizeBuddyState(
+      {
+        equippedHabitatId: "sunny-meadow",
+        equippedWearables: { neck: "neck-hero-cape" },
+        equippedProps: { floor: "rug-rainbow", left: "prop-mushroom-lamp" },
+        unlockedPropIds: ["rug-rainbow", "prop-mushroom-lamp"],
+      },
+      bunny,
+    );
+    expect(migrated.equippedWearables?.back).toBe("neck-hero-cape");
+    expect(migrated.equippedWearables?.neck).toBeUndefined();
+    expect(getOwnedPropCount(migrated, "rug-rainbow")).toBe(1);
+    expect(getActiveHabitatLayout(migrated, "sunny-meadow")).toHaveLength(2);
+
+    // Updating & clearing placed props + setting/resetting wearable colours
+    const firstUid = getActiveHabitatLayout(migrated, "sunny-meadow")[0]!.uid;
+    const moved = applyUpdatePlacedProp(migrated, firstUid, {
+      x: 42,
+      y: 66,
+      scale: 1.3,
+      flipX: true,
+      layer: "front",
+      colors: { z0: "#ec4899" },
+    });
+    const updatedItem = getActiveHabitatLayout(moved, "sunny-meadow")[0]!;
+    expect(updatedItem.x).toBe(42);
+    expect(updatedItem.scale).toBe(1.3);
+    expect(updatedItem.flipX).toBe(true);
+    expect(updatedItem.layer).toBe("front");
+    expect(updatedItem.colors?.["z0"]).toBe("#ec4899");
+
+    const cleared = applyClearHabitatLayout(moved);
+    expect(getActiveHabitatLayout(cleared, "sunny-meadow")).toHaveLength(0);
+
+    const colored = applySetWearableColor(cleared, "hat-baseball-cap", "z0", "#10b981");
+    expect(colored.wearableColors?.["hat-baseball-cap"]?.["z0"]).toBe("#10b981");
+    const reset = applySetWearableColor(colored, "hat-baseball-cap", null, null);
+    expect(reset.wearableColors?.["hat-baseball-cap"]).toBeUndefined();
   });
 
   it("generates contextual chore-aware buddy speech", () => {

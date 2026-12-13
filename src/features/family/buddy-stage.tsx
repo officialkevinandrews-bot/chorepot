@@ -3,28 +3,39 @@ import {
   ArrowRight,
   Check,
   Flame,
+  FlipHorizontal2,
   Gift,
   Heart,
+  Layers,
+  Minus,
+  Move,
+  Palette,
   Pencil,
+  Plus,
   Sparkles,
   Star,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type ChildAvatarDef } from "./avatars";
-import { BuddyCharacter, type EquippedWearables } from "./buddy-character";
+import { BuddyCharacter, type EquippedWearables, type WearableColorMap } from "./buddy-character";
 import {
   BUDDY_SNACKS,
   buildBuddySpeech,
+  clampPercent,
+  clampScale,
   computeBondRank,
   computeLiveBuddyStats,
+  getActiveHabitatLayout,
   getBuddyDisplayName,
   getDailyChestProgress,
   getHabitatById,
   getPropById,
+  getPropDefaultWidthPct,
   getSnackById,
   getTimeOfDay,
   getWearableById,
@@ -33,9 +44,122 @@ import {
   type BuddyState,
   type BuddyTrickId,
   type BuddyWearableDef,
+  type PlacedBuddyProp,
 } from "./buddy";
+import { useRecoloredImageUrl, type ItemColorOverrides } from "./buddy-recolor";
 import { playBuddySound } from "./buddy-sounds";
 import type { Chore, Member } from "./model";
+
+function StagePlacedProp({
+  placed,
+  decorateMode,
+  selected,
+  stageRef,
+  onSelect,
+  onMoveCommit,
+}: {
+  placed: PlacedBuddyProp;
+  decorateMode: boolean;
+  selected: boolean;
+  stageRef: React.RefObject<HTMLDivElement | null>;
+  onSelect: (uid: string) => void;
+  onMoveCommit: (uid: string, x: number, y: number) => void;
+}) {
+  const def = getPropById(placed.propId);
+  const src = useRecoloredImageUrl(def?.imageUrl, placed.propId, placed.colors);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    stageW: number;
+    stageH: number;
+    moved: boolean;
+  } | null>(null);
+
+  if (!def || !src) return null;
+
+  const baseW = getPropDefaultWidthPct(def);
+  const widthPct = Math.max(8, Math.min(62, baseW * placed.scale));
+  const curX = dragPos ? dragPos.x : placed.x;
+  const curY = dragPos ? dragPos.y : placed.y;
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!decorateMode) return;
+    e.stopPropagation();
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    onSelect(placed.uid);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      originX: placed.x,
+      originY: placed.y,
+      stageW: rect.width,
+      stageH: rect.height,
+      moved: false,
+    };
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const st = dragStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    const dxPct = ((e.clientX - st.startClientX) / st.stageW) * 100;
+    const dyPct = ((e.clientY - st.startClientY) / st.stageH) * 100;
+    if (Math.abs(dxPct) > 0.35 || Math.abs(dyPct) > 0.35) {
+      st.moved = true;
+    }
+    const nx = clampPercent(st.originX + dxPct, 10, 90);
+    const ny = clampPercent(st.originY + dyPct, 16, 92);
+    setDragPos({ x: nx, y: ny });
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const st = dragStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalPos = dragPos;
+    dragStateRef.current = null;
+    setDragPos(null);
+    if (st.moved && finalPos) {
+      onMoveCommit(placed.uid, finalPos.x, finalPos.y);
+    }
+  }
+
+  return (
+    <div
+      className={`buddy-placed-prop ${placed.layer === "front" ? "is-front" : "is-back"} ${decorateMode ? "is-editable" : ""} ${selected ? "is-selected" : ""} ${dragPos ? "is-dragging" : ""}`}
+      style={{
+        left: `${curX}%`,
+        top: `${curY}%`,
+        width: `${widthPct}%`,
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      role={decorateMode ? "button" : undefined}
+      tabIndex={decorateMode ? 0 : undefined}
+      aria-label={decorateMode ? `Move or edit ${def.name}` : undefined}
+      title={decorateMode ? `Drag to move ${def.name}` : def.name}
+    >
+      <img
+        src={src}
+        alt={def.name}
+        draggable={false}
+        style={placed.flipX ? { transform: "scaleX(-1)" } : undefined}
+      />
+    </div>
+  );
+}
 
 export type StageAnimEffect =
   | { id: number; kind: "pet" }
@@ -59,8 +183,17 @@ export function BuddyStage({
   activeEffect,
   speechOverride,
   previewWearable,
+  previewWearableColors,
+  onOpenPreviewColorPicker,
   onBuyPreviewWearable,
   onClearPreviewWearable,
+  decorateMode = false,
+  onToggleDecorateMode,
+  selectedPropUid,
+  onSelectProp,
+  onUpdatePlacedProp,
+  onRemovePlacedProp,
+  onOpenPropColorPicker,
   onPet,
   onToggleSound,
   onSaveNickname,
@@ -77,9 +210,23 @@ export function BuddyStage({
   studioMode?: boolean;
   activeEffect?: StageAnimEffect | null;
   speechOverride?: string | null;
-  previewWearable?: BuddyWearableDef | null;
-  onBuyPreviewWearable?: (item: BuddyWearableDef) => void;
-  onClearPreviewWearable?: () => void;
+  previewWearable?: BuddyWearableDef | null | undefined;
+  previewWearableColors?: ItemColorOverrides | undefined;
+  onOpenPreviewColorPicker?: (() => void) | undefined;
+  onBuyPreviewWearable?: ((item: BuddyWearableDef) => void) | undefined;
+  onClearPreviewWearable?: (() => void) | undefined;
+  decorateMode?: boolean | undefined;
+  onToggleDecorateMode?: (() => void) | undefined;
+  selectedPropUid?: string | null | undefined;
+  onSelectProp?: ((uid: string | null) => void) | undefined;
+  onUpdatePlacedProp?:
+    | ((
+        uid: string,
+        patch: Partial<Pick<PlacedBuddyProp, "x" | "y" | "scale" | "flipX" | "layer" | "colors">>,
+      ) => void)
+    | undefined;
+  onRemovePlacedProp?: ((uid: string) => void) | undefined;
+  onOpenPropColorPicker?: ((uid: string) => void) | undefined;
   onPet: () => void;
   onToggleSound: () => void;
   onSaveNickname?: (nickname: string) => void;
@@ -90,6 +237,7 @@ export function BuddyStage({
   const [localTapCount, setLocalTapCount] = useState(0);
   const [localPetBurst, setLocalPetBurst] = useState(false);
   const burstTimerRef = useRef<number | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setNickDraft(buddy.nickname ?? avatarDef.name);
@@ -107,28 +255,40 @@ export function BuddyStage({
   const tod = getTimeOfDay();
   const displayName = getBuddyDisplayName(buddy, avatarDef);
 
-  const floorProp = getPropById(buddy.equippedProps.floor);
-  const leftProp = getPropById(buddy.equippedProps.left);
-  const rightProp = getPropById(buddy.equippedProps.right);
-  const wallProp = getPropById(buddy.equippedProps.wall);
+  const placedProps = getActiveHabitatLayout(buddy);
+  const backPlacedProps = placedProps.filter((p) => p.layer !== "front");
+  const frontPlacedProps = placedProps.filter((p) => p.layer === "front");
+  const selectedPlaced = selectedPropUid
+    ? (placedProps.find((p) => p.uid === selectedPropUid) ?? null)
+    : null;
+  const selectedPlacedDef = selectedPlaced ? getPropById(selectedPlaced.propId) : undefined;
 
   const visitor = resolveStageVisitor({ buddy, siblings, allChores });
   const visitorSibling = visitor?.isSibling
     ? siblings.find((s) => s.name === visitor.label)
     : undefined;
-  const visitorWearables = visitorSibling
-    ? allBuddies?.[visitorSibling.id]?.equippedWearables
-    : undefined;
+  const visitorBuddy = visitorSibling ? allBuddies?.[visitorSibling.id] : undefined;
+  const visitorWearables = visitorBuddy?.equippedWearables;
+  const visitorWearableColors = visitorBuddy?.wearableColors;
 
   const effectiveWearables: EquippedWearables = {
     ...(buddy.equippedWearables ?? {}),
     ...(previewWearable ? { [previewWearable.slot]: previewWearable.id } : {}),
   };
 
+  const effectiveWearableColors: WearableColorMap = {
+    ...(buddy.wearableColors ?? {}),
+    ...(previewWearable && previewWearableColors
+      ? { [previewWearable.id]: previewWearableColors }
+      : {}),
+  };
+
   const defaultSpeech = buildBuddySpeech({ childName, avatarDef, buddy, childChores });
   const speechText = previewWearable
     ? `Ooh! How do I look in the ${previewWearable.name}? ✨`
-    : speechOverride || defaultSpeech;
+    : decorateMode
+      ? "Drag any room item anywhere you like — tap it to resize, flip, or recolour! 🎨"
+      : speechOverride || defaultSpeech;
 
   const animClass = (() => {
     if (localPetBurst) return "anim-pet";
@@ -184,8 +344,14 @@ export function BuddyStage({
 
   return (
     <div
-      className={`buddy-stage ${compact ? "is-compact" : studioMode ? "is-studio" : "is-full"} tod-${tod} ${habitat.isDarkScene ? "is-dark-scene" : ""}`}
+      ref={stageRef}
+      className={`buddy-stage ${compact ? "is-compact" : studioMode ? "is-studio" : "is-full"} ${decorateMode ? "is-decorate-mode" : ""} tod-${tod} ${habitat.isDarkScene ? "is-dark-scene" : ""}`}
       aria-label={`${displayName}'s ${habitat.name} habitat`}
+      onPointerDown={() => {
+        if (decorateMode && selectedPropUid && onSelectProp) {
+          onSelectProp(null);
+        }
+      }}
     >
       {/* 1. Habitat backdrop */}
       <img src={habitat.imageUrl} alt={habitat.name} className="buddy-stage-bg" draggable={false} />
@@ -218,13 +384,35 @@ export function BuddyStage({
           )}
         </div>
         <div className="buddy-hud-right">
+          {studioMode && onToggleDecorateMode && (
+            <button
+              type="button"
+              className={`buddy-hud-pill buddy-hud-decorate-btn ${decorateMode ? "active" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleDecorateMode();
+              }}
+              aria-pressed={decorateMode}
+              title={
+                decorateMode
+                  ? "Done decorating room"
+                  : "Drag, resize, flip & recolour props in this habitat"
+              }
+            >
+              <Move size={11} />
+              <span className="buddy-hud-decorate-label">{decorateMode ? "Done" : "Decorate"}</span>
+            </button>
+          )}
           <span className="buddy-hud-pill buddy-hud-stars" title="Care Stars (spend in Buddy Shop)">
             <Star size={12} fill="currentColor" /> {buddy.stars}
           </span>
           <button
             type="button"
             className="buddy-hud-icon-btn"
-            onClick={onToggleSound}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSound();
+            }}
             aria-label={buddy.soundEnabled ? "Mute buddy sounds" : "Enable buddy sounds"}
             title={buddy.soundEnabled ? "Sounds on" : "Sounds muted"}
           >
@@ -233,24 +421,29 @@ export function BuddyStage({
         </div>
       </div>
 
-      {/* 4. Wall / Sky Decor */}
-      {wallProp && (
-        <img
-          src={wallProp.imageUrl}
-          alt={wallProp.name}
-          className="buddy-prop-wall"
-          draggable={false}
-        />
+      {/* 4. Contextual Speech Bubble (hidden when editing a selected prop so stage stays clean) */}
+      {!selectedPlaced && (
+        <div className="buddy-speech-wrap">
+          <div className="buddy-speech-bubble">
+            <span>{speechText}</span>
+          </div>
+        </div>
       )}
 
-      {/* 5. Contextual Speech Bubble */}
-      <div className="buddy-speech-wrap">
-        <div className="buddy-speech-bubble">
-          <span>{speechText}</span>
-        </div>
-      </div>
+      {/* 5. Back-layer Freeform Habitat Props (behind Buddy!) */}
+      {backPlacedProps.map((placed) => (
+        <StagePlacedProp
+          key={placed.uid}
+          placed={placed}
+          decorateMode={decorateMode}
+          selected={selectedPropUid === placed.uid}
+          stageRef={stageRef}
+          onSelect={(uid) => onSelectProp?.(uid)}
+          onMoveCommit={(uid, x, y) => onUpdatePlacedProp?.(uid, { x, y })}
+        />
+      ))}
 
-      {/* 6. Playdate / Sibling Visitor (with sibling's own wearables!) */}
+      {/* 6. Playdate / Sibling Visitor (with sibling's own wearables & custom RGB colours!) */}
       {visitor && (
         <div className="buddy-visitor" title={visitor.caption}>
           <span className="buddy-visitor-tag">
@@ -262,38 +455,13 @@ export function BuddyStage({
               avatarKey={visitor.avatarDef.key}
               alt={visitor.avatarDef.name}
               wearables={visitorWearables}
+              wearableColors={visitorWearableColors}
             />
           </div>
         </div>
       )}
 
-      {/* 7. Floor Rug + Left/Right Den Props */}
-      {floorProp && (
-        <img
-          src={floorProp.imageUrl}
-          alt={floorProp.name}
-          className="buddy-prop-floor"
-          draggable={false}
-        />
-      )}
-      {leftProp && (
-        <img
-          src={leftProp.imageUrl}
-          alt={leftProp.name}
-          className="buddy-prop-left"
-          draggable={false}
-        />
-      )}
-      {rightProp && (
-        <img
-          src={rightProp.imageUrl}
-          alt={rightProp.name}
-          className="buddy-prop-right"
-          draggable={false}
-        />
-      )}
-
-      {/* 8. Equipped Sparkle Aura */}
+      {/* 7. Equipped Sparkle Aura */}
       {auraItems.length > 0 && (
         <div className={`buddy-aura aura-${buddy.equippedAuraId}`} aria-hidden="true">
           {auraItems.map((sym, idx) => (
@@ -304,8 +472,8 @@ export function BuddyStage({
         </div>
       )}
 
-      {/* 9. Main Full-Body Interactive Character + Calibrated Wearables */}
-      <div className="buddy-actor-slot">
+      {/* 8. Main Full-Body Interactive Character + Calibrated Multi-Zone Recolourable Wearables */}
+      <div className={`buddy-actor-slot ${decorateMode ? "is-decorate-pass" : ""}`}>
         <div className="buddy-ground-shadow" aria-hidden="true" />
         <button
           type="button"
@@ -318,6 +486,7 @@ export function BuddyStage({
             avatarKey={avatarDef.key}
             alt={displayName}
             wearables={effectiveWearables}
+            wearableColors={effectiveWearableColors}
             className="buddy-actor-char"
           />
         </button>
@@ -386,6 +555,122 @@ export function BuddyStage({
         )}
       </div>
 
+      {/* 9. Front-layer Freeform Habitat Props (in front of Buddy!) */}
+      {frontPlacedProps.map((placed) => (
+        <StagePlacedProp
+          key={placed.uid}
+          placed={placed}
+          decorateMode={decorateMode}
+          selected={selectedPropUid === placed.uid}
+          stageRef={stageRef}
+          onSelect={(uid) => onSelectProp?.(uid)}
+          onMoveCommit={(uid, x, y) => onUpdatePlacedProp?.(uid, { x, y })}
+        />
+      ))}
+
+      {/* 10. Floating Selected Prop Controls Dock in Decorate Mode */}
+      {decorateMode && selectedPlaced && selectedPlacedDef && onUpdatePlacedProp && (
+        <div
+          className="buddy-prop-dock"
+          role="toolbar"
+          aria-label={`Edit ${selectedPlacedDef.name}`}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="buddy-prop-dock-name">{selectedPlacedDef.name}</span>
+          <div className="buddy-prop-dock-btns">
+            <button
+              type="button"
+              className="buddy-dock-btn"
+              title="Smaller"
+              aria-label="Shrink item"
+              onClick={() =>
+                onUpdatePlacedProp(selectedPlaced.uid, {
+                  scale: clampScale(selectedPlaced.scale - 0.15),
+                })
+              }
+            >
+              <Minus size={12} />
+            </button>
+            <button
+              type="button"
+              className="buddy-dock-btn"
+              title="Bigger"
+              aria-label="Enlarge item"
+              onClick={() =>
+                onUpdatePlacedProp(selectedPlaced.uid, {
+                  scale: clampScale(selectedPlaced.scale + 0.15),
+                })
+              }
+            >
+              <Plus size={12} />
+            </button>
+            <button
+              type="button"
+              className={`buddy-dock-btn ${selectedPlaced.flipX ? "active" : ""}`}
+              title="Flip left/right"
+              aria-label="Flip item horizontally"
+              onClick={() =>
+                onUpdatePlacedProp(selectedPlaced.uid, { flipX: !selectedPlaced.flipX })
+              }
+            >
+              <FlipHorizontal2 size={12} />
+            </button>
+            <button
+              type="button"
+              className={`buddy-dock-btn ${selectedPlaced.layer === "front" ? "active" : ""}`}
+              title={
+                selectedPlaced.layer === "front"
+                  ? "Currently in front of Buddy — tap to send behind"
+                  : "Currently behind Buddy — tap to bring in front"
+              }
+              aria-label="Toggle behind or in front of buddy"
+              onClick={() =>
+                onUpdatePlacedProp(selectedPlaced.uid, {
+                  layer: selectedPlaced.layer === "front" ? "back" : "front",
+                })
+              }
+            >
+              <Layers size={12} />
+              <span>{selectedPlaced.layer === "front" ? "Front" : "Back"}</span>
+            </button>
+            {onOpenPropColorPicker && (
+              <button
+                type="button"
+                className="buddy-dock-btn is-accent"
+                title="Customise RGB colours"
+                aria-label="Recolour item"
+                onClick={() => onOpenPropColorPicker(selectedPlaced.uid)}
+              >
+                <Palette size={12} />
+                <span>Colour</span>
+              </button>
+            )}
+            {onRemovePlacedProp && (
+              <button
+                type="button"
+                className="buddy-dock-btn is-danger"
+                title="Put away back into inventory"
+                aria-label="Put away item"
+                onClick={() => onRemovePlacedProp(selectedPlaced.uid)}
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
+            {onSelectProp && (
+              <button
+                type="button"
+                className="buddy-dock-btn"
+                title="Done editing item"
+                aria-label="Close item controls"
+                onClick={() => onSelectProp(null)}
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 10. Overlaid Mini-Vitals Pill for compact mobile/landscape Buddy Studio */}
       {studioMode && (
         <div className="buddy-stage-overlay-vitals" aria-label="Buddy care meters">
@@ -447,13 +732,29 @@ export function BuddyStage({
         )}
       </div>
 
-      {/* 12. Live Try-On Preview Banner for locked wearables */}
+      {/* 12. Live Try-On Preview Banner for locked wearables (with live RGB Colour button!) */}
       {previewWearable && onClearPreviewWearable && (
-        <div className="buddy-tryon-banner" role="status">
+        <div
+          className="buddy-tryon-banner"
+          role="status"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <span className="truncate text-xs font-bold">
             👀 Trying on: <strong>{previewWearable.name}</strong>
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenPreviewColorPicker && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                onClick={onOpenPreviewColorPicker}
+                title="Try custom RGB colours live!"
+              >
+                <Palette size={12} /> Colour
+              </Button>
+            )}
             {onBuyPreviewWearable && (
               <Button
                 type="button"

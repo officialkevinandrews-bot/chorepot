@@ -18,7 +18,30 @@ import {
 
 export type BuddyPropSlot = "floor" | "left" | "right" | "wall";
 
-export type BuddyWearableSlot = "hat" | "glasses" | "neck" | "hand";
+export type BuddyPropCategory = "furniture" | "play" | "nature" | "lights";
+
+export type BuddyWearableSlot = "hat" | "glasses" | "neck" | "back" | "hand";
+
+export type PlacedBuddyProp = {
+  /** Unique placement instance ID */
+  uid: string;
+  /** References BuddyPropDef.id */
+  propId: string;
+  /** Horizontal center as % of stage width (6..94) */
+  x: number;
+  /** Vertical center as % of stage height (8..94) */
+  y: number;
+  /** Relative size multiplier (0.55..1.85, default 1) */
+  scale: number;
+  /** Optional horizontal mirror flip */
+  flipX?: boolean;
+  /** Layer relative to Buddy character */
+  layer: "back" | "front";
+  /** Optional per-instance custom RGB overrides by colour zone ID */
+  colors?: Record<string, string>;
+};
+
+export const MAX_PROPS_PER_HABITAT = 40;
 
 export type BuddyWearableDef = {
   id: string;
@@ -197,15 +220,16 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/neck-gold-medal.webp",
     backImageUrl: "/buddy/wearables/neck-gold-medal-back.webp",
-    description: "Shiny golden star medal on a blue-and-gold champion ribbon",
+    description: "Shiny golden star medal on a contoured blue-and-gold champion lanyard",
     layer: "front",
-    scaleMult: 0.92,
-    seatY: -12,
+    scaleMult: 1.06,
+    seatY: -10,
   },
+  // Back & Wings (1+ — expands with wings, backpacks & jetpacks!)
   {
     id: "neck-hero-cape",
     name: "Red Superhero Cape",
-    slot: "neck",
+    slot: "back",
     price: 55,
     imageUrl: "/buddy/wearables/neck-hero-cape.webp",
     frontImageUrl: "/buddy/wearables/neck-hero-cape-front.webp",
@@ -278,11 +302,37 @@ export type BuddyHabitatDef = {
 export type BuddyPropDef = {
   id: string;
   name: string;
+  /** Legacy slot hint used for initial drop position & migrating older saved dens */
   slot: BuddyPropSlot;
+  /** Browsable decorator category */
+  category?: BuddyPropCategory;
+  /** Default rendered width as % of stage width before user resize (default 20) */
+  defaultWidthPct?: number;
   price: number;
   imageUrl: string;
   description: string;
 };
+
+export function getPropCategory(prop: BuddyPropDef): BuddyPropCategory {
+  if (prop.category) return prop.category;
+  if (prop.slot === "wall") return "lights";
+  if (prop.slot === "floor") return "furniture";
+  if (prop.id.includes("beanbag") || prop.id.includes("bed")) return "furniture";
+  if (prop.id.includes("shelf") || prop.id.includes("telescope")) return "play";
+  return "nature";
+}
+
+export function getPropDefaultWidthPct(prop: BuddyPropDef): number {
+  if (prop.defaultWidthPct) return prop.defaultWidthPct;
+  switch (prop.slot) {
+    case "floor":
+      return 34;
+    case "wall":
+      return 25;
+    default:
+      return 20;
+  }
+}
 
 export type BuddySnackDef = {
   id: string;
@@ -818,8 +868,14 @@ export type BuddyState = {
   unlockedHabitatIds: string[];
   equippedProps: Partial<Record<BuddyPropSlot, string>>;
   unlockedPropIds: string[];
+  /** Owned copy counts per habitat prop (kids buy as many copies as they want to place!) */
+  propInventory?: Record<string, number>;
+  /** Independent freeform decorated prop layouts saved per habitat ID */
+  habitatLayouts?: Record<string, PlacedBuddyProp[]>;
   equippedWearables?: Partial<Record<BuddyWearableSlot, string>>;
   unlockedWearableIds?: string[];
+  /** Per-wearable custom RGB zone colours ({ [wearableId]: { [zoneId]: "#rrggbb" } }) */
+  wearableColors?: Record<string, Record<string, string>>;
   equippedAuraId: BuddyAuraId;
   unlockedAuraIds: BuddyAuraId[];
   unlockedTrickIds: BuddyTrickId[];
@@ -953,8 +1009,11 @@ export function createDefaultBuddyState(
     unlockedHabitatIds: freeHabitats,
     equippedProps: {},
     unlockedPropIds: [],
+    propInventory: {},
+    habitatLayouts: {},
     equippedWearables: {},
     unlockedWearableIds: [],
+    wearableColors: {},
     equippedAuraId: "none",
     unlockedAuraIds: ["none"],
     unlockedTrickIds: ["hop"],
@@ -1178,6 +1237,97 @@ export function normalizeBuddyState(
       ? raw.equippedHabitatId
       : def.equippedHabitatId;
 
+  const rawEquippedWearables =
+    raw.equippedWearables && typeof raw.equippedWearables === "object"
+      ? { ...raw.equippedWearables }
+      : {};
+  // Migrate legacy Superhero Cape from "neck" slot into the new dedicated "back" slot!
+  if (rawEquippedWearables.neck === "neck-hero-cape") {
+    if (!rawEquippedWearables.back) {
+      rawEquippedWearables.back = "neck-hero-cape";
+    }
+    delete rawEquippedWearables.neck;
+  }
+
+  const unlockedPropIds = Array.isArray(raw.unlockedPropIds) ? raw.unlockedPropIds : [];
+  const rawPropInv =
+    raw.propInventory && typeof raw.propInventory === "object" ? { ...raw.propInventory } : {};
+  // Guarantee every previously unlocked prop has at least 1 owned copy
+  const propInventory: Record<string, number> = {};
+  for (const [pid, qty] of Object.entries(rawPropInv)) {
+    if (typeof qty === "number" && Number.isFinite(qty) && qty > 0) {
+      propInventory[pid] = Math.floor(qty);
+    }
+  }
+  for (const pid of unlockedPropIds) {
+    propInventory[pid] = Math.max(propInventory[pid] ?? 0, 1);
+  }
+
+  const equippedProps =
+    raw.equippedProps && typeof raw.equippedProps === "object" ? { ...raw.equippedProps } : {};
+
+  // Build per-habitat freeform layouts; seamlessly migrate legacy 4-slot equippedProps on first load!
+  const habitatLayouts: Record<string, PlacedBuddyProp[]> = {};
+  if (raw.habitatLayouts && typeof raw.habitatLayouts === "object") {
+    for (const [habId, list] of Object.entries(raw.habitatLayouts)) {
+      if (!Array.isArray(list)) continue;
+      habitatLayouts[habId] = list
+        .filter((item): item is PlacedBuddyProp => Boolean(item && typeof item.propId === "string"))
+        .slice(0, MAX_PROPS_PER_HABITAT)
+        .map((item, idx) => ({
+          uid: typeof item.uid === "string" && item.uid ? item.uid : `p-${habId}-${idx}`,
+          propId: item.propId,
+          x: clampPercent(typeof item.x === "number" ? item.x : 50, 6, 94),
+          y: clampPercent(typeof item.y === "number" ? item.y : 72, 8, 94),
+          scale: clampScale(typeof item.scale === "number" ? item.scale : 1),
+          ...(item.flipX ? { flipX: true } : {}),
+          layer: item.layer === "front" ? "front" : "back",
+          ...(item.colors && typeof item.colors === "object" ? { colors: { ...item.colors } } : {}),
+        }));
+    }
+  }
+  if (!(equippedHabitatId in habitatLayouts)) {
+    const migrated: PlacedBuddyProp[] = [];
+    const slotCoords: Record<BuddyPropSlot, { x: number; y: number }> = {
+      wall: { x: 50, y: 18 },
+      floor: { x: 50, y: 84 },
+      left: { x: 20, y: 74 },
+      right: { x: 80, y: 74 },
+    };
+    for (const slot of ["wall", "floor", "left", "right"] as const) {
+      const pid = equippedProps[slot];
+      if (pid && BUDDY_PROPS.some((p) => p.id === pid)) {
+        propInventory[pid] = Math.max(propInventory[pid] ?? 0, 1);
+        migrated.push({
+          uid: `legacy-${slot}-${pid}`,
+          propId: pid,
+          x: slotCoords[slot].x,
+          y: slotCoords[slot].y,
+          scale: 1,
+          layer: "back",
+        });
+      }
+    }
+    if (migrated.length > 0) {
+      habitatLayouts[equippedHabitatId] = migrated;
+    }
+  }
+
+  const wearableColors: Record<string, Record<string, string>> = {};
+  if (raw.wearableColors && typeof raw.wearableColors === "object") {
+    for (const [wid, zMap] of Object.entries(raw.wearableColors)) {
+      if (zMap && typeof zMap === "object") {
+        const clean: Record<string, string> = {};
+        for (const [zId, hex] of Object.entries(zMap)) {
+          if (typeof hex === "string" && /^#[0-9a-fA-F]{6}$/.test(hex.trim())) {
+            clean[zId] = hex.trim().toLowerCase();
+          }
+        }
+        if (Object.keys(clean).length > 0) wearableColors[wid] = clean;
+      }
+    }
+  }
+
   return {
     ...def,
     ...raw,
@@ -1200,14 +1350,13 @@ export function normalizeBuddyState(
     weeklyRibbons: Array.isArray(raw.weeklyRibbons) ? raw.weeklyRibbons : [],
     equippedHabitatId,
     unlockedHabitatIds,
-    equippedProps:
-      raw.equippedProps && typeof raw.equippedProps === "object" ? { ...raw.equippedProps } : {},
-    unlockedPropIds: Array.isArray(raw.unlockedPropIds) ? raw.unlockedPropIds : [],
-    equippedWearables:
-      raw.equippedWearables && typeof raw.equippedWearables === "object"
-        ? { ...raw.equippedWearables }
-        : {},
+    equippedProps,
+    unlockedPropIds: Array.from(new Set([...unlockedPropIds, ...Object.keys(propInventory)])),
+    propInventory,
+    habitatLayouts,
+    equippedWearables: rawEquippedWearables,
     unlockedWearableIds: Array.isArray(raw.unlockedWearableIds) ? raw.unlockedWearableIds : [],
+    wearableColors,
     equippedAuraId: raw.equippedAuraId ?? "none",
     unlockedAuraIds: Array.from(
       new Set(["none", ...(Array.isArray(raw.unlockedAuraIds) ? raw.unlockedAuraIds : [])]),
@@ -1479,11 +1628,211 @@ export function applyClaimPaydayParty(
   };
 }
 
+export function clampPercent(n: number, min = 6, max = 94): number {
+  return Math.max(min, Math.min(max, Math.round(n * 10) / 10));
+}
+
+export function clampScale(n: number, min = 0.55, max = 1.85): number {
+  return Math.max(min, Math.min(max, Math.round(n * 100) / 100));
+}
+
+export function getOwnedPropCount(state: BuddyState, propId: string): number {
+  const fromInv = state.propInventory?.[propId] ?? 0;
+  if (fromInv > 0) return fromInv;
+  return state.unlockedPropIds.includes(propId) ? 1 : 0;
+}
+
+export function getActiveHabitatLayout(
+  state: BuddyState,
+  habitatId = state.equippedHabitatId,
+): PlacedBuddyProp[] {
+  return state.habitatLayouts?.[habitatId] ?? [];
+}
+
+export function getPlacedPropCount(
+  state: BuddyState,
+  propId: string,
+  habitatId = state.equippedHabitatId,
+): number {
+  return getActiveHabitatLayout(state, habitatId).filter((p) => p.propId === propId).length;
+}
+
+function defaultDropCoords(prop: BuddyPropDef, existingCount: number): { x: number; y: number } {
+  // Spread successive drops neatly so newly placed items never pile identically on top of each other
+  const offsets = [-24, 24, -32, 32, -16, 16, 0];
+  const dx = offsets[existingCount % offsets.length] ?? 0;
+  const dy = ((existingCount % 3) - 1) * 4;
+  if (prop.slot === "wall") {
+    return { x: clampPercent(50 + dx, 16, 84), y: clampPercent(20 + dy, 12, 34) };
+  }
+  if (prop.slot === "floor") {
+    return { x: clampPercent(50 + dx * 0.6, 18, 82), y: clampPercent(84 + dy * 0.5, 72, 90) };
+  }
+  if (prop.slot === "left") {
+    return {
+      x: clampPercent(22 + (existingCount % 4) * 14, 14, 86),
+      y: clampPercent(74 + dy, 54, 86),
+    };
+  }
+  return {
+    x: clampPercent(78 - (existingCount % 4) * 14, 14, 86),
+    y: clampPercent(75 + dy, 54, 86),
+  };
+}
+
+export function applyPlaceProp(
+  state: BuddyState,
+  propId: string,
+  pos?: { x: number; y: number },
+  now = new Date(),
+): { next: BuddyState; placed: PlacedBuddyProp } {
+  const prop = getPropById(propId);
+  if (!prop) throw new Error("Room item not found");
+  const owned = getOwnedPropCount(state, propId);
+  const habitatId = state.equippedHabitatId;
+  const current = getActiveHabitatLayout(state, habitatId);
+  const placedCount = current.filter((p) => p.propId === propId).length;
+  if (owned <= 0) throw new Error("Buy this room item with Care Stars first!");
+  if (placedCount >= owned) {
+    throw new Error(
+      `All ${owned} ${owned === 1 ? "copy is" : "copies are"} already placed in this room — buy another copy to add more!`,
+    );
+  }
+  if (current.length >= MAX_PROPS_PER_HABITAT) {
+    throw new Error(`Room limit reached (${MAX_PROPS_PER_HABITAT} items per habitat)!`);
+  }
+
+  const drop = pos ?? defaultDropCoords(prop, current.length);
+  const placed: PlacedBuddyProp = {
+    uid: `prop-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    propId,
+    x: clampPercent(drop.x, 10, 90),
+    y: clampPercent(drop.y, 16, 92),
+    scale: 1,
+    layer: "back",
+  };
+
+  return {
+    placed,
+    next: {
+      ...state,
+      habitatLayouts: {
+        ...(state.habitatLayouts ?? {}),
+        [habitatId]: [...current, placed],
+      },
+      updatedAt: now.toISOString(),
+    },
+  };
+}
+
+export function applyUpdatePlacedProp(
+  state: BuddyState,
+  uid: string,
+  patch: Partial<Pick<PlacedBuddyProp, "x" | "y" | "scale" | "flipX" | "layer" | "colors">>,
+  now = new Date(),
+): BuddyState {
+  const habitatId = state.equippedHabitatId;
+  const current = getActiveHabitatLayout(state, habitatId);
+  const idx = current.findIndex((p) => p.uid === uid);
+  if (idx < 0) return state;
+  const prev = current[idx]!;
+  const updated: PlacedBuddyProp = {
+    ...prev,
+    ...(patch.x !== undefined ? { x: clampPercent(patch.x, 10, 90) } : {}),
+    ...(patch.y !== undefined ? { y: clampPercent(patch.y, 16, 92) } : {}),
+    ...(patch.scale !== undefined ? { scale: clampScale(patch.scale) } : {}),
+    ...(patch.layer !== undefined ? { layer: patch.layer } : {}),
+  };
+  if (patch.flipX !== undefined) {
+    if (patch.flipX) updated.flipX = true;
+    else delete updated.flipX;
+  }
+  if (patch.colors !== undefined) {
+    const cleaned = Object.fromEntries(
+      Object.entries(patch.colors).filter(([, hex]) => /^#[0-9a-fA-F]{6}$/.test(hex)),
+    );
+    if (Object.keys(cleaned).length > 0) updated.colors = cleaned;
+    else delete updated.colors;
+  }
+  const nextList = [...current];
+  nextList[idx] = updated;
+  return {
+    ...state,
+    habitatLayouts: {
+      ...(state.habitatLayouts ?? {}),
+      [habitatId]: nextList,
+    },
+    updatedAt: now.toISOString(),
+  };
+}
+
+export function applyRemovePlacedProp(
+  state: BuddyState,
+  uid: string,
+  now = new Date(),
+): BuddyState {
+  const habitatId = state.equippedHabitatId;
+  const current = getActiveHabitatLayout(state, habitatId);
+  const nextList = current.filter((p) => p.uid !== uid);
+  if (nextList.length === current.length) return state;
+  return {
+    ...state,
+    habitatLayouts: {
+      ...(state.habitatLayouts ?? {}),
+      [habitatId]: nextList,
+    },
+    updatedAt: now.toISOString(),
+  };
+}
+
+export function applyClearHabitatLayout(state: BuddyState, now = new Date()): BuddyState {
+  const habitatId = state.equippedHabitatId;
+  return {
+    ...state,
+    habitatLayouts: {
+      ...(state.habitatLayouts ?? {}),
+      [habitatId]: [],
+    },
+    updatedAt: now.toISOString(),
+  };
+}
+
+export function applySetWearableColor(
+  state: BuddyState,
+  wearableId: string,
+  zoneId: string | null,
+  hex: string | null,
+  now = new Date(),
+): BuddyState {
+  const prevAll = state.wearableColors ?? {};
+  const nextAll: Record<string, Record<string, string>> = { ...prevAll };
+
+  if (zoneId === null) {
+    delete nextAll[wearableId];
+  } else {
+    const prevItem = { ...(prevAll[wearableId] ?? {}) };
+    if (hex && /^#[0-9a-fA-F]{6}$/.test(hex.trim())) {
+      prevItem[zoneId] = hex.trim().toLowerCase();
+    } else {
+      delete prevItem[zoneId];
+    }
+    if (Object.keys(prevItem).length > 0) nextAll[wearableId] = prevItem;
+    else delete nextAll[wearableId];
+  }
+
+  return {
+    ...state,
+    wearableColors: nextAll,
+    updatedAt: now.toISOString(),
+  };
+}
+
 export function applyBuyItem(
   state: BuddyState,
   category: "habitat" | "prop" | "wearable" | "snack" | "toy" | "aura" | "trick" | "friend",
   itemId: string,
   now = new Date(),
+  initialColors?: Record<string, string>,
 ): BuddyState {
   const nowIso = now.toISOString();
 
@@ -1500,11 +1849,16 @@ export function applyBuyItem(
       return { ...state, equippedWearables: nextEquipped, updatedAt: nowIso };
     }
     if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    const nextWearableColors = { ...(state.wearableColors ?? {}) };
+    if (initialColors && Object.keys(initialColors).length > 0) {
+      nextWearableColors[itemId] = { ...initialColors };
+    }
     return {
       ...state,
       stars: state.stars - item.price,
       unlockedWearableIds: [...owned, itemId],
       equippedWearables: { ...equipped, [item.slot]: itemId },
+      wearableColors: nextWearableColors,
       xp: state.xp + 12,
       updatedAt: nowIso,
     };
@@ -1530,19 +1884,39 @@ export function applyBuyItem(
   if (category === "prop") {
     const item = BUDDY_PROPS.find((p) => p.id === itemId);
     if (!item) throw new Error("Room item not found");
-    if (state.unlockedPropIds.includes(itemId)) {
-      const currentlyEquipped = state.equippedProps[item.slot] === itemId;
-      const nextProps = { ...state.equippedProps };
-      if (currentlyEquipped) delete nextProps[item.slot];
-      else nextProps[item.slot] = itemId;
-      return { ...state, equippedProps: nextProps, updatedAt: nowIso };
-    }
     if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    const prevOwned = getOwnedPropCount(state, itemId);
+    const nextPropInventory = {
+      ...(state.propInventory ?? {}),
+      [itemId]: prevOwned + 1,
+    };
+    const nextUnlocked = state.unlockedPropIds.includes(itemId)
+      ? state.unlockedPropIds
+      : [...state.unlockedPropIds, itemId];
+
+    // Also auto-place the newly purchased copy onto the active habitat (if below room limit)
+    const habitatId = state.equippedHabitatId;
+    const currentLayout = getActiveHabitatLayout(state, habitatId);
+    let nextLayouts = { ...(state.habitatLayouts ?? {}) };
+    if (currentLayout.length < MAX_PROPS_PER_HABITAT) {
+      const drop = defaultDropCoords(item, currentLayout.length);
+      const placed: PlacedBuddyProp = {
+        uid: `prop-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        propId: itemId,
+        x: drop.x,
+        y: drop.y,
+        scale: 1,
+        layer: "back",
+      };
+      nextLayouts = { ...nextLayouts, [habitatId]: [...currentLayout, placed] };
+    }
+
     return {
       ...state,
       stars: state.stars - item.price,
-      unlockedPropIds: [...state.unlockedPropIds, itemId],
-      equippedProps: { ...state.equippedProps, [item.slot]: itemId },
+      unlockedPropIds: nextUnlocked,
+      propInventory: nextPropInventory,
+      habitatLayouts: nextLayouts,
       xp: state.xp + 10,
       updatedAt: nowIso,
     };

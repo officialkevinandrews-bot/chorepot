@@ -112,10 +112,15 @@ import {
   applyBuyItem,
   applyClaimDailyChest,
   applyClaimPaydayParty,
+  applyClearHabitatLayout,
   applyDailyCheckIn,
   applyFeedSnack,
   applyPerformTrick,
   applyPetBuddy,
+  applyPlaceProp,
+  applyRemovePlacedProp,
+  applySetWearableColor,
+  applyUpdatePlacedProp,
   applyUseToy,
   careStarsForChore,
   clampStat,
@@ -407,6 +412,37 @@ export function Dashboard({
   const isBuddyStudio = view === "My Buddy" && isChild && Boolean(activeChild);
   const wearablesFor = (memberId?: string) =>
     memberId ? data.buddies?.[memberId]?.equippedWearables : undefined;
+  const wearableColorsFor = (memberId?: string) =>
+    memberId ? data.buddies?.[memberId]?.wearableColors : undefined;
+  const debouncedBuddySaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debouncedBuddySaveTimerRef.current) {
+        window.clearTimeout(debouncedBuddySaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  function saveBuddyStateDebounced(childId: string, nextBuddy: BuddyState) {
+    const baseData = dataRef.current;
+    setData({
+      ...baseData,
+      buddies: {
+        ...(baseData.buddies ?? {}),
+        [childId]: nextBuddy,
+      },
+    });
+    if (baseData.id === "demo") return;
+    if (debouncedBuddySaveTimerRef.current) {
+      window.clearTimeout(debouncedBuddySaveTimerRef.current);
+    }
+    debouncedBuddySaveTimerRef.current = window.setTimeout(() => {
+      debouncedBuddySaveTimerRef.current = null;
+      const latest = dataRef.current.buddies?.[childId] ?? nextBuddy;
+      void saveBuddyState(childId, latest);
+    }, 450);
+  }
 
   async function saveBuddyState(childId: string, nextBuddy: BuddyState, successToast?: string) {
     const baseData = dataRef.current;
@@ -1109,6 +1145,7 @@ export function Dashboard({
                   avatar={m?.avatar}
                   name={m?.name}
                   wearables={wearablesFor(m?.id)}
+                  wearableColors={wearableColorsFor(m?.id)}
                   size="xs"
                 />{" "}
                 {m?.name}
@@ -1286,6 +1323,7 @@ export function Dashboard({
               avatar={profile?.avatar}
               name={profile?.name}
               wearables={wearablesFor(profile?.id)}
+              wearableColors={wearableColorsFor(profile?.id)}
               size="md"
               className="avatar"
             />
@@ -1352,6 +1390,7 @@ export function Dashboard({
               avatar={profile?.avatar}
               name={profile?.name}
               wearables={wearablesFor(profile?.id)}
+              wearableColors={wearableColorsFor(profile?.id)}
               size="sm"
               className="top-avatar"
             />
@@ -1525,13 +1564,51 @@ export function Dashboard({
                     );
                   }
                 }}
-                onBuyOrEquip={(category, itemId) => {
+                onBuyOrEquip={(category, itemId, initialColors) => {
                   try {
-                    const next = applyBuyItem(activeBuddyState, category, itemId);
+                    const next = applyBuyItem(
+                      activeBuddyState,
+                      category,
+                      itemId,
+                      new Date(),
+                      initialColors,
+                    );
                     void saveBuddyState(activeChild, next);
                   } catch (e) {
                     toast.error(e instanceof Error ? e.message : "Not enough Care Stars yet!");
                   }
+                }}
+                onPlaceProp={(propId) => {
+                  try {
+                    const res = applyPlaceProp(activeBuddyState, propId);
+                    void saveBuddyState(activeChild, res.next);
+                    return res.placed.uid;
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Could not place room item");
+                    return undefined;
+                  }
+                }}
+                onUpdatePlacedProp={(uid, patch) => {
+                  const next = applyUpdatePlacedProp(activeBuddyState, uid, patch);
+                  if (patch.colors !== undefined) {
+                    saveBuddyStateDebounced(activeChild, next);
+                  } else {
+                    void saveBuddyState(activeChild, next);
+                  }
+                }}
+                onRemovePlacedProp={(uid) => {
+                  void saveBuddyState(activeChild, applyRemovePlacedProp(activeBuddyState, uid));
+                }}
+                onClearHabitatLayout={() => {
+                  void saveBuddyState(
+                    activeChild,
+                    applyClearHabitatLayout(activeBuddyState),
+                    "Cleared room items back to inventory",
+                  );
+                }}
+                onSetWearableColor={(wearableId, zoneId, hex) => {
+                  const next = applySetWearableColor(activeBuddyState, wearableId, zoneId, hex);
+                  saveBuddyStateDebounced(activeChild, next);
                 }}
                 onSaveNickname={(nickname) => {
                   void saveBuddyState(
@@ -1835,6 +1912,7 @@ export function Dashboard({
                                         avatar={member(c.childId)?.avatar}
                                         name={member(c.childId)?.name}
                                         wearables={wearablesFor(c.childId)}
+                                        wearableColors={wearableColorsFor(c.childId)}
                                         size="xs"
                                       />
                                       {member(c.childId)?.name}
@@ -1916,6 +1994,7 @@ export function Dashboard({
                               avatar={m.avatar}
                               name={m.name}
                               wearables={wearablesFor(m.id)}
+                              wearableColors={wearableColorsFor(m.id)}
                               size="xs"
                             />{" "}
                             {m.name}
@@ -1963,6 +2042,7 @@ export function Dashboard({
                                 avatar={m.avatar}
                                 name={m.name}
                                 wearables={wearablesFor(m.id)}
+                                wearableColors={wearableColorsFor(m.id)}
                                 size="lg"
                                 className="child-avatar"
                               />
@@ -2226,6 +2306,7 @@ export function Dashboard({
                             avatar={m.avatar}
                             name={m.name}
                             wearables={wearablesFor(m.id)}
+                            wearableColors={wearableColorsFor(m.id)}
                             size="lg"
                             className="child-avatar"
                           />
@@ -2428,6 +2509,7 @@ export function Dashboard({
                         avatar={m.avatar}
                         name={m.name}
                         wearables={wearablesFor(m.id)}
+                        wearableColors={wearableColorsFor(m.id)}
                         size="lg"
                         className="child-avatar"
                       />
@@ -3154,6 +3236,7 @@ export function Dashboard({
                             avatar={c.avatar}
                             name={c.name}
                             wearables={wearablesFor(c.id)}
+                            wearableColors={wearableColorsFor(c.id)}
                             size="md"
                           />
                           <div>

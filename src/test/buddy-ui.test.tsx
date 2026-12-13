@@ -39,16 +39,24 @@ describe("ChorePot Buddy Studio, Wearables & 50-Avatar UI", () => {
     expect(screen.getByLabelText("ChorePot Buddy Studio")).toBeInTheDocument();
     expect(screen.getByText(/DAILY CHORE CHEST/i)).toBeInTheDocument();
 
-    // Open Wear tab, try on a locked wearable live on the Buddy Stage, and verify preview banner
+    // Open Wear tab, try on a locked wearable live on the Buddy Stage, and test live RGB recolouring!
     fireEvent.click(screen.getByRole("tab", { name: /Wear/i }));
     expect(screen.getByText(/Dress Up Drusilla Dragon/i)).toBeInTheDocument();
     const tryButtons = screen.getAllByRole("button", { name: /Try/i });
     fireEvent.click(tryButtons[0]!);
     expect(screen.getByText(/Trying on:/i)).toBeInTheDocument();
+    // Open multi-zone RGB colour customiser on an owned wearable
+    const recolorBtn = screen.getByRole("button", { name: /Recolour Golden Royal Crown/i });
+    fireEvent.click(recolorBtn);
+    expect(
+      screen.getByRole("region", { name: /Recolour Golden Royal Crown/i }),
+    ).toBeInTheDocument();
 
-    // Open Den tab and verify habitats render
+    // Open Den tab -> Room Props and verify freeform decorator mode activates
     fireEvent.click(screen.getByRole("tab", { name: /^Den$/i }));
     expect(screen.getByText(/Magical Treehouse/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Room Props/i }));
+    expect(screen.getByText(/Drag props right on the scene/i)).toBeInTheDocument();
 
     // Open 50 Buddies tab and verify search + switching keeps the chosen avatar
     fireEvent.click(screen.getByRole("tab", { name: /50 Buddies/i }));

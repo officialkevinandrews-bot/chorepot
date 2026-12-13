@@ -65,8 +65,8 @@ export function tryNativeAndroidShare(title: string, text: string, url: string):
 }
 
 export const ANDROID_APK_PATH = "/downloads/chorepot.apk";
-export const ANDROID_APK_FILENAME = "Chorepot-v1.0.4.apk";
-export const ANDROID_APK_VERSION = "1.0.4";
+export const ANDROID_APK_FILENAME = "Chorepot-v1.0.5.apk";
+export const ANDROID_APK_VERSION = "1.0.5";
 
 export function androidApkDownloadUrl(origin?: string): string {
   const base =
@@ -2304,7 +2304,7 @@ export const demo: Family = {
         "prop-plush-bed",
         "wall-fairy-bunting",
       ],
-      equippedWearables: { hat: "hat-star-crown", neck: "neck-hero-cape" },
+      equippedWearables: { hat: "hat-star-crown", back: "neck-hero-cape" },
       unlockedWearableIds: ["hat-star-crown", "neck-hero-cape"],
       equippedAuraId: "sparkles",
       unlockedAuraIds: ["none", "sparkles"],

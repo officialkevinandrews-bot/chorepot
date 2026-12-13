@@ -10,7 +10,7 @@ import {
   type AvatarWorldId,
   type ChildAvatarDef,
 } from "./avatars";
-import { BuddyCharacter, type EquippedWearables } from "./buddy-character";
+import { BuddyCharacter, type EquippedWearables, type WearableColorMap } from "./buddy-character";
 
 /**
  * Renders either one of the 50 illustrated animal avatars (complete with any equipped
@@ -21,6 +21,7 @@ export function AvatarBadge({
   avatar,
   name,
   wearables,
+  wearableColors,
   size = "md",
   fullBody = false,
   className = "",
@@ -28,6 +29,7 @@ export function AvatarBadge({
   avatar?: string | null | undefined;
   name?: string | undefined;
   wearables?: EquippedWearables | undefined;
+  wearableColors?: WearableColorMap | undefined;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   fullBody?: boolean;
   className?: string;
@@ -39,7 +41,8 @@ export function AvatarBadge({
     const focusY = def.faceFocusY ?? 18;
     const hasHat = Boolean(wearables?.hat);
     const hasWearables = Boolean(
-      wearables && (wearables.hat || wearables.glasses || wearables.neck || wearables.hand),
+      wearables &&
+      (wearables.hat || wearables.glasses || wearables.neck || wearables.back || wearables.hand),
     );
     return (
       <span
@@ -60,6 +63,7 @@ export function AvatarBadge({
             avatarKey={def.key}
             alt={name ? `${name} (${def.name})` : def.name}
             wearables={wearables}
+            wearableColors={wearableColors}
             hideHandheld={!fullBody}
             onImageError={() => setImgFailed(true)}
           />

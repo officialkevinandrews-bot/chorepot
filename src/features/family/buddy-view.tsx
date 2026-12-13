@@ -7,12 +7,16 @@ import {
   Gift,
   Heart,
   Home,
+  Move,
+  Palette,
   PartyPopper,
+  Plus,
   Shield,
   ShoppingBag,
   Sparkles,
   Star,
   Sun,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,15 +46,26 @@ import {
   careStarsForChore,
   computeBondRank,
   computeLiveBuddyStats,
+  getActiveHabitatLayout,
   getBuddyDisplayName,
   getDailyChestProgress,
+  getHabitatById,
+  getOwnedPropCount,
+  getPlacedPropCount,
+  getPropById,
+  getPropCategory,
+  getWearableById,
   localDateKey,
-  type BuddyPropSlot,
+  MAX_PROPS_PER_HABITAT,
+  type BuddyPropCategory,
   type BuddyState,
   type BuddyTrickId,
   type BuddyWearableDef,
   type BuddyWearableSlot,
+  type PlacedBuddyProp,
 } from "./buddy";
+import { BuddyColorPicker } from "./buddy-color-picker";
+import { useRecoloredImageUrl, type ItemColorOverrides } from "./buddy-recolor";
 import { playBuddySound } from "./buddy-sounds";
 import { BuddyStage, type StageAnimEffect } from "./buddy-stage";
 import { ChoreIcon } from "./chore-icon";
@@ -74,6 +89,21 @@ const SIBLING_CHEER_PRESETS = [
 type StudioTab = "care" | "wear" | "den" | "shop" | "buddies";
 type DenSection = "habitats" | "decor" | "auras";
 type ShopSection = "snacks" | "toys" | "tricks" | "friends";
+
+function RecoloredThumb({
+  src,
+  itemId,
+  alt,
+  colors,
+}: {
+  src: string;
+  itemId: string;
+  alt: string;
+  colors?: ItemColorOverrides | undefined;
+}) {
+  const resolved = useRecoloredImageUrl(src, itemId, colors);
+  return <img src={resolved ?? src} alt={alt} width={66} height={66} loading="lazy" />;
+}
 
 /**
  * Viewport-locked, zero-page-scroll Buddy Studio:
@@ -99,6 +129,11 @@ export function BuddyDenView({
   onClaimChest,
   onClaimPaydayParty,
   onBuyOrEquip,
+  onPlaceProp,
+  onUpdatePlacedProp,
+  onRemovePlacedProp,
+  onClearHabitatLayout,
+  onSetWearableColor,
   onSaveNickname,
   onSwitchAvatar,
   onToggleSound,
@@ -125,7 +160,16 @@ export function BuddyDenView({
   onBuyOrEquip: (
     category: "habitat" | "prop" | "wearable" | "snack" | "toy" | "aura" | "trick" | "friend",
     itemId: string,
+    initialColors?: ItemColorOverrides,
   ) => void;
+  onPlaceProp?: (propId: string) => string | void;
+  onUpdatePlacedProp?: (
+    uid: string,
+    patch: Partial<Pick<PlacedBuddyProp, "x" | "y" | "scale" | "flipX" | "layer" | "colors">>,
+  ) => void;
+  onRemovePlacedProp?: (uid: string) => void;
+  onClearHabitatLayout?: () => void;
+  onSetWearableColor?: (wearableId: string, zoneId: string | null, hex: string | null) => void;
   onSaveNickname: (nickname: string) => void;
   onSwitchAvatar: (avatarValue: string, nextAvatarDef: ChildAvatarDef) => void;
   onToggleSound: () => void;
@@ -136,11 +180,18 @@ export function BuddyDenView({
   const [studioTab, setStudioTab] = useState<StudioTab>("care");
   const [wearSlot, setWearSlot] = useState<"all" | BuddyWearableSlot>("all");
   const [denSection, setDenSection] = useState<DenSection>("habitats");
-  const [decorSlot, setDecorSlot] = useState<"all" | BuddyPropSlot>("all");
+  const [decorCat, setDecorCat] = useState<"all" | BuddyPropCategory>("all");
   const [shopSection, setShopSection] = useState<ShopSection>("snacks");
   const [friendSearch, setFriendSearch] = useState("");
   const [cheerMsgIdx, setCheerMsgIdx] = useState(0);
   const [previewWearable, setPreviewWearable] = useState<BuddyWearableDef | null>(null);
+  const [previewWearableColors, setPreviewWearableColors] = useState<
+    Record<string, ItemColorOverrides>
+  >({});
+  const [coloringWearableId, setColoringWearableId] = useState<string | null>(null);
+  const [decorateMode, setDecorateMode] = useState(false);
+  const [selectedPropUid, setSelectedPropUid] = useState<string | null>(null);
+  const [coloringPropUid, setColoringPropUid] = useState<string | null>(null);
   const [effect, setEffect] = useState<StageAnimEffect | null>(null);
   const [speechOverride, setSpeechOverride] = useState<string | null>(null);
   const fxTimer = useRef<number | null>(null);
@@ -150,6 +201,23 @@ export function BuddyDenView({
       if (fxTimer.current) window.clearTimeout(fxTimer.current);
     };
   }, []);
+
+  // Automatically enable drag-and-drop Decorate Mode when browsing Room Props
+  useEffect(() => {
+    if (studioTab === "den" && denSection === "decor") {
+      setDecorateMode(true);
+    } else if (studioTab !== "den") {
+      setDecorateMode(false);
+      setSelectedPropUid(null);
+      setColoringPropUid(null);
+    }
+  }, [studioTab, denSection]);
+
+  // Clear selected/coloring prop when switching habitats
+  useEffect(() => {
+    setSelectedPropUid(null);
+    setColoringPropUid(null);
+  }, [buddy.equippedHabitatId]);
 
   // Clear preview automatically if the child unlocks that wearable
   useEffect(() => {
@@ -208,15 +276,69 @@ export function BuddyDenView({
   const quickSnack =
     ownedSnacks.find((s) => s.id === avatarDef.favoriteSnackId) ?? ownedSnacks[0] ?? null;
 
+  const activeHabitat = getHabitatById(buddy.equippedHabitatId);
+  const activeLayout = getActiveHabitatLayout(buddy);
+  const coloringWearableDef = coloringWearableId ? getWearableById(coloringWearableId) : undefined;
+  const coloringWearableOwned = Boolean(
+    coloringWearableId && unlockedWearables.includes(coloringWearableId),
+  );
+  const coloringPlacedProp = coloringPropUid
+    ? (activeLayout.find((p) => p.uid === coloringPropUid) ?? null)
+    : null;
+  const coloringPlacedPropDef = coloringPlacedProp
+    ? getPropById(coloringPlacedProp.propId)
+    : undefined;
+
   function handleBuyOrEquipWearable(item: BuddyWearableDef) {
     const owned = unlockedWearables.includes(item.id);
     if (!owned && buddy.stars < item.price) return;
+    const carriedColors = !owned ? previewWearableColors[item.id] : undefined;
     setPreviewWearable(null);
     playBuddySound(owned ? "pet" : "unlock", buddy.soundEnabled);
     if (!owned) {
       triggerFx({ id: Date.now(), kind: "checkin" }, `Woohoo! Unlocked & wearing ${item.name}! ✨`);
     }
-    onBuyOrEquip("wearable", item.id);
+    onBuyOrEquip("wearable", item.id, carriedColors);
+  }
+
+  function handleChangeWearableColor(
+    wearableId: string,
+    zoneId: string | null,
+    hex: string | null,
+  ) {
+    const isOwned = unlockedWearables.includes(wearableId);
+    if (isOwned && onSetWearableColor) {
+      onSetWearableColor(wearableId, zoneId, hex);
+      return;
+    }
+    // Live Try-On preview custom RGB colour state for locked items!
+    setPreviewWearableColors((prev) => {
+      const next = { ...prev };
+      if (zoneId === null) {
+        delete next[wearableId];
+      } else {
+        const cur = { ...(next[wearableId] ?? {}) };
+        if (hex) cur[zoneId] = hex.toLowerCase();
+        else delete cur[zoneId];
+        if (Object.keys(cur).length > 0) next[wearableId] = cur;
+        else delete next[wearableId];
+      }
+      return next;
+    });
+  }
+
+  function handleChangePropColor(uid: string, zoneId: string | null, hex: string | null) {
+    if (!onUpdatePlacedProp) return;
+    const item = activeLayout.find((p) => p.uid === uid);
+    if (!item) return;
+    if (zoneId === null) {
+      onUpdatePlacedProp(uid, { colors: {} });
+      return;
+    }
+    const nextColors = { ...(item.colors ?? {}) };
+    if (hex) nextColors[zoneId] = hex.toLowerCase();
+    else delete nextColors[zoneId];
+    onUpdatePlacedProp(uid, { colors: nextColors });
   }
 
   return (
@@ -235,8 +357,50 @@ export function BuddyDenView({
           activeEffect={effect}
           speechOverride={speechOverride}
           previewWearable={previewWearable}
+          previewWearableColors={
+            previewWearable ? previewWearableColors[previewWearable.id] : undefined
+          }
+          onOpenPreviewColorPicker={() => {
+            if (!previewWearable) return;
+            setStudioTab("wear");
+            setColoringWearableId(previewWearable.id);
+          }}
           onBuyPreviewWearable={handleBuyOrEquipWearable}
-          onClearPreviewWearable={() => setPreviewWearable(null)}
+          onClearPreviewWearable={() => {
+            setPreviewWearable(null);
+            if (coloringWearableId && !unlockedWearables.includes(coloringWearableId)) {
+              setColoringWearableId(null);
+            }
+          }}
+          decorateMode={decorateMode}
+          onToggleDecorateMode={() => {
+            setDecorateMode((prev) => {
+              const next = !prev;
+              if (!next) {
+                setSelectedPropUid(null);
+                setColoringPropUid(null);
+              }
+              return next;
+            });
+          }}
+          selectedPropUid={selectedPropUid}
+          onSelectProp={(uid) => {
+            setSelectedPropUid(uid);
+            if (!uid) setColoringPropUid(null);
+          }}
+          onUpdatePlacedProp={onUpdatePlacedProp}
+          onRemovePlacedProp={(uid) => {
+            if (selectedPropUid === uid) setSelectedPropUid(null);
+            if (coloringPropUid === uid) setColoringPropUid(null);
+            onRemovePlacedProp?.(uid);
+          }}
+          onOpenPropColorPicker={(uid) => {
+            setStudioTab("den");
+            setDenSection("decor");
+            setDecorateMode(true);
+            setSelectedPropUid(uid);
+            setColoringPropUid(uid);
+          }}
           onPet={() => {
             triggerFx({ id: Date.now(), kind: "pet" }, `Hehe! ${displayName} loves pats! 💖`);
             onPet();
@@ -783,6 +947,7 @@ export function BuddyDenView({
                               avatar={sib.avatar}
                               name={sib.name}
                               wearables={allBuddies?.[sib.id]?.equippedWearables}
+                              wearableColors={allBuddies?.[sib.id]?.wearableColors}
                               size="sm"
                             />
                             <strong className="text-xs">{sib.name}</strong>
@@ -816,14 +981,14 @@ export function BuddyDenView({
             </div>
           )}
 
-          {/* TAB 2: WEARABLES WARDROBE & LIVE TRY-ON */}
+          {/* TAB 2: WEARABLES WARDROBE, LIVE TRY-ON & MULTI-ZONE RGB COLOUR CUSTOMISER */}
           {studioTab === "wear" && (
             <div className="buddy-drawer-stack">
               <div className="buddy-drawer-section-head">
                 <div>
                   <strong>👑 Dress Up {displayName}</strong>
                   <div className="text-[11px] text-muted-foreground">
-                    Earn Care Stars from chores to unlock — tap “Try On” to preview live!
+                    Try on & customise RGB colours live — free to recolour any owned item!
                   </div>
                 </div>
                 <span className="buddy-shop-balance is-sm">
@@ -837,7 +1002,8 @@ export function BuddyDenView({
                     ["all", `All (${BUDDY_WEARABLES.length})`],
                     ["hat", "👑 Hats"],
                     ["glasses", "🕶️ Glasses"],
-                    ["neck", "🧣 Neck & Cape"],
+                    ["neck", "🧣 Neck"],
+                    ["back", "🦋 Back"],
                     ["hand", "🪄 Handheld"],
                   ] as const
                 ).map(([slotId, label]) => (
@@ -854,25 +1020,79 @@ export function BuddyDenView({
                 ))}
               </div>
 
+              {/* Multi-Zone RGB Colour Customiser for Owned OR Live Try-On Wearable */}
+              {coloringWearableDef && (
+                <BuddyColorPicker
+                  itemId={coloringWearableDef.id}
+                  itemName={coloringWearableDef.name}
+                  imageUrl={coloringWearableDef.imageUrl}
+                  badgeText={coloringWearableOwned ? "Owned · Free" : "Live Try-On"}
+                  colors={
+                    coloringWearableOwned
+                      ? buddy.wearableColors?.[coloringWearableDef.id]
+                      : previewWearableColors[coloringWearableDef.id]
+                  }
+                  onChangeZone={(zId, hex) =>
+                    handleChangeWearableColor(coloringWearableDef.id, zId, hex)
+                  }
+                  onResetAll={() => handleChangeWearableColor(coloringWearableDef.id, null, null)}
+                  onClose={() => setColoringWearableId(null)}
+                />
+              )}
+
               <div className="buddy-studio-grid">
                 {BUDDY_WEARABLES.filter((w) => wearSlot === "all" || w.slot === wearSlot).map(
                   (item) => {
                     const owned = unlockedWearables.includes(item.id);
                     const equipped = equippedWearables[item.slot] === item.id;
                     const isPreviewing = previewWearable?.id === item.id;
+                    const isColoring = coloringWearableId === item.id;
                     const canAfford = buddy.stars >= item.price;
+                    const itemColors = owned
+                      ? buddy.wearableColors?.[item.id]
+                      : previewWearableColors[item.id];
+                    const hasCustomColor = Boolean(
+                      itemColors && Object.keys(itemColors).length > 0,
+                    );
 
                     return (
                       <div
                         key={item.id}
-                        className={`buddy-studio-card ${equipped ? "is-equipped" : isPreviewing ? "is-previewing" : ""}`}
+                        className={`buddy-studio-card ${equipped ? "is-equipped" : isPreviewing ? "is-previewing" : ""} ${isColoring ? "is-coloring" : ""}`}
                       >
                         <div className="buddy-studio-card-thumb">
-                          <img src={item.imageUrl} alt={item.name} loading="lazy" />
+                          <RecoloredThumb
+                            src={item.imageUrl}
+                            itemId={item.id}
+                            alt={item.name}
+                            colors={itemColors}
+                          />
                           {equipped && <span className="buddy-equipped-pill">On</span>}
                           {!equipped && isPreviewing && (
                             <span className="buddy-preview-pill">Trying</span>
                           )}
+                          <button
+                            type="button"
+                            className={`buddy-thumb-color-btn ${isColoring ? "active" : ""} ${hasCustomColor ? "has-custom" : ""}`}
+                            title={
+                              owned
+                                ? `Customise ${item.name} RGB colours`
+                                : `Preview custom RGB colours on ${item.name}`
+                            }
+                            aria-label={
+                              owned ? `Recolour ${item.name}` : `Try custom colours on ${item.name}`
+                            }
+                            onClick={() => {
+                              if (owned) {
+                                if (!equipped) handleBuyOrEquipWearable(item);
+                              } else {
+                                setPreviewWearable(item);
+                              }
+                              setColoringWearableId(isColoring ? null : item.id);
+                            }}
+                          >
+                            <Palette size={12} />
+                          </button>
                         </div>
                         <div className="buddy-studio-card-body">
                           <strong>{item.name}</strong>
@@ -896,7 +1116,12 @@ export function BuddyDenView({
                                 className="h-7 flex-1 px-1.5 text-[11px]"
                                 onClick={() => {
                                   playBuddySound("pet", buddy.soundEnabled);
-                                  setPreviewWearable(isPreviewing ? null : item);
+                                  if (isPreviewing) {
+                                    setPreviewWearable(null);
+                                    if (isColoring) setColoringWearableId(null);
+                                  } else {
+                                    setPreviewWearable(item);
+                                  }
                                 }}
                                 title={`Try on ${item.name}`}
                               >
@@ -922,7 +1147,7 @@ export function BuddyDenView({
             </div>
           )}
 
-          {/* TAB 3: DEN (HABITATS, ROOM PROPS & SPARKLE AURAS) */}
+          {/* TAB 3: DEN (HABITATS, FREEFORM DRAG-AND-DROP ROOM PROPS & SPARKLE AURAS) */}
           {studioTab === "den" && (
             <div className="buddy-drawer-stack">
               <div className="buddy-drawer-section-head">
@@ -959,6 +1184,7 @@ export function BuddyDenView({
                     const owned = buddy.unlockedHabitatIds.includes(hab.id);
                     const equipped = buddy.equippedHabitatId === hab.id;
                     const canAfford = buddy.stars >= hab.price;
+                    const placedInHab = getActiveHabitatLayout(buddy, hab.id).length;
                     return (
                       <div
                         key={hab.id}
@@ -967,6 +1193,9 @@ export function BuddyDenView({
                         <div className="buddy-shop-hab-thumb">
                           <img src={hab.imageUrl} alt={hab.name} loading="lazy" />
                           {equipped && <span className="buddy-equipped-pill">Active</span>}
+                          {placedInHab > 0 && !equipped && (
+                            <span className="buddy-slot-pill">{placedInHab} props</span>
+                          )}
                         </div>
                         <div className="buddy-studio-card-body">
                           <strong>
@@ -1000,61 +1229,168 @@ export function BuddyDenView({
 
               {denSection === "decor" && (
                 <>
+                  {/* Per-Habitat Freeform Decorator Bar */}
+                  <div className="buddy-decor-toolbar">
+                    <div className="min-w-0">
+                      <strong className="text-xs">
+                        {activeHabitat.badgeEmoji} {activeHabitat.name}
+                      </strong>
+                      <span className="block text-[10.5px] text-muted-foreground">
+                        {activeLayout.length} / {MAX_PROPS_PER_HABITAT} placed · Drag props right on
+                        the scene!
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className={`cp-world-pill ${decorateMode ? "active" : ""}`}
+                        onClick={() => setDecorateMode((v) => !v)}
+                      >
+                        <Move size={11} className="mr-0.5 inline" />
+                        {decorateMode ? "Editing" : "Edit"}
+                      </button>
+                      {activeLayout.length > 0 && onClearHabitatLayout && (
+                        <button
+                          type="button"
+                          className="cp-world-pill"
+                          title="Put all items in this room back into inventory"
+                          onClick={() => {
+                            setSelectedPropUid(null);
+                            setColoringPropUid(null);
+                            onClearHabitatLayout();
+                          }}
+                        >
+                          <Trash2 size={11} className="mr-0.5 inline" /> Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Multi-Zone RGB Colour Customiser for the selected placed prop */}
+                  {coloringPlacedProp && coloringPlacedPropDef && (
+                    <BuddyColorPicker
+                      itemId={coloringPlacedProp.propId}
+                      itemName={coloringPlacedPropDef.name}
+                      imageUrl={coloringPlacedPropDef.imageUrl}
+                      badgeText="Placed Prop"
+                      colors={coloringPlacedProp.colors}
+                      onChangeZone={(zId, hex) =>
+                        handleChangePropColor(coloringPlacedProp.uid, zId, hex)
+                      }
+                      onResetAll={() => handleChangePropColor(coloringPlacedProp.uid, null, null)}
+                      onClose={() => setColoringPropUid(null)}
+                    />
+                  )}
+
                   <div className="flex flex-wrap gap-1">
                     {(
                       [
-                        ["all", "All spots"],
-                        ["floor", "Floor"],
-                        ["left", "Left"],
-                        ["right", "Right"],
-                        ["wall", "Wall/Sky"],
+                        ["all", `All (${BUDDY_PROPS.length})`],
+                        ["furniture", "🛋️ Furniture"],
+                        ["play", "🎮 Play"],
+                        ["nature", "🌿 Nature"],
+                        ["lights", "✨ Lights"],
                       ] as const
-                    ).map(([slotId, label]) => (
+                    ).map(([catId, label]) => (
                       <button
-                        key={slotId}
+                        key={catId}
                         type="button"
-                        className={`cp-world-pill ${decorSlot === slotId ? "active" : ""}`}
-                        onClick={() => setDecorSlot(slotId)}
+                        className={`cp-world-pill ${decorCat === catId ? "active" : ""}`}
+                        onClick={() => setDecorCat(catId)}
                       >
                         {label}
                       </button>
                     ))}
                   </div>
+
                   <div className="buddy-studio-grid">
-                    {BUDDY_PROPS.filter((p) => decorSlot === "all" || p.slot === decorSlot).map(
-                      (prop) => {
-                        const owned = buddy.unlockedPropIds.includes(prop.id);
-                        const equipped = buddy.equippedProps[prop.slot] === prop.id;
-                        const canAfford = buddy.stars >= prop.price;
-                        return (
-                          <div
-                            key={prop.id}
-                            className={`buddy-studio-card ${equipped ? "is-equipped" : ""}`}
-                          >
-                            <div className="buddy-studio-card-thumb">
-                              <img src={prop.imageUrl} alt={prop.name} loading="lazy" />
-                              <span className="buddy-slot-pill">{prop.slot}</span>
-                            </div>
-                            <div className="buddy-studio-card-body">
-                              <strong>{prop.name}</strong>
+                    {BUDDY_PROPS.filter(
+                      (p) => decorCat === "all" || getPropCategory(p) === decorCat,
+                    ).map((prop) => {
+                      const ownedCount = getOwnedPropCount(buddy, prop.id);
+                      const placedCount = getPlacedPropCount(buddy, prop.id);
+                      const availableCount = Math.max(0, ownedCount - placedCount);
+                      const canAfford = buddy.stars >= prop.price;
+                      const roomFull = activeLayout.length >= MAX_PROPS_PER_HABITAT;
+                      return (
+                        <div
+                          key={prop.id}
+                          className={`buddy-studio-card ${placedCount > 0 ? "is-equipped" : ""}`}
+                        >
+                          <div className="buddy-studio-card-thumb">
+                            <img
+                              src={prop.imageUrl}
+                              alt={prop.name}
+                              width={66}
+                              height={66}
+                              loading="lazy"
+                            />
+                            {ownedCount > 0 && (
+                              <span className="buddy-slot-pill">
+                                ×{ownedCount}
+                                {placedCount > 0 ? ` (${placedCount} out)` : ""}
+                              </span>
+                            )}
+                          </div>
+                          <div className="buddy-studio-card-body">
+                            <strong>{prop.name}</strong>
+                            {ownedCount === 0 ? (
                               <Button
                                 type="button"
                                 size="sm"
                                 className="h-7 w-full text-xs"
-                                variant={equipped ? "secondary" : owned ? "outline" : "default"}
-                                disabled={busy || (!owned && !canAfford)}
+                                disabled={busy || !canAfford}
                                 onClick={() => {
-                                  playBuddySound(owned ? "pet" : "unlock", buddy.soundEnabled);
+                                  playBuddySound("unlock", buddy.soundEnabled);
+                                  setDecorateMode(true);
                                   onBuyOrEquip("prop", prop.id);
                                 }}
                               >
-                                {equipped ? "Remove" : owned ? "Place" : `${prop.price}⭐`}
+                                Buy · {prop.price}⭐
                               </Button>
-                            </div>
+                            ) : (
+                              <div className="flex gap-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={availableCount > 0 ? "outline" : "secondary"}
+                                  className="h-7 flex-1 px-1.5 text-[11px]"
+                                  disabled={busy || availableCount <= 0 || roomFull}
+                                  title={
+                                    availableCount > 0
+                                      ? `Place 1 copy in ${activeHabitat.name}`
+                                      : "All owned copies are placed in this room — buy another copy to place more!"
+                                  }
+                                  onClick={() => {
+                                    playBuddySound("pet", buddy.soundEnabled);
+                                    setDecorateMode(true);
+                                    const newUid = onPlaceProp?.(prop.id);
+                                    if (typeof newUid === "string") setSelectedPropUid(newUid);
+                                  }}
+                                >
+                                  {availableCount > 0 ? `Place (${availableCount})` : "All out"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 px-1.5 text-[11px]"
+                                  disabled={busy || !canAfford}
+                                  title={`Buy 1 extra copy of ${prop.name} for ${prop.price} Care Stars`}
+                                  onClick={() => {
+                                    playBuddySound("unlock", buddy.soundEnabled);
+                                    setDecorateMode(true);
+                                    onBuyOrEquip("prop", prop.id);
+                                  }}
+                                >
+                                  <Plus size={11} />
+                                  {prop.price}⭐
+                                </Button>
+                              </div>
+                            )}
                           </div>
-                        );
-                      },
-                    )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               )}

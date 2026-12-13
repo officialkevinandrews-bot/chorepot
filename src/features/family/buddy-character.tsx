@@ -1,20 +1,23 @@
 import { getAvatarAnchors } from "./avatar-anchors";
 import { avatarImageUrl } from "./avatars";
 import { getWearableById, type BuddyWearableSlot } from "./buddy";
+import { useRecoloredImageUrl, type ItemColorOverrides } from "./buddy-recolor";
 
 export type EquippedWearables = Partial<Record<BuddyWearableSlot, string>>;
+export type WearableColorMap = Record<string, ItemColorOverrides>;
 
 /**
  * Universal calibrated character renderer used EVERYWHERE an illustrated child avatar appears:
  * Buddy Stage, Overview Hero, Sibling/Playdate Visitors, and Portrait AvatarBadges across the app!
  * Always renders inside a strict 1:1 coordinate frame (guaranteed via CSS container queries
- * `min(100cqw, 100cqh)`) so every hat, eyewear, scarf/medal wrap, cape, and handheld stays
- * pixel-aligned and animates in 1:1 lockstep with the character at any size or aspect ratio.
+ * `min(100cqw, 100cqh)`) and applies each item's custom multi-zone RGB colours seamlessly
+ * across both front and back split wrap layers.
  */
 export function BuddyCharacter({
   avatarKey,
   alt,
   wearables,
+  wearableColors,
   hideHandheld = false,
   className = "",
   onImageError,
@@ -22,6 +25,7 @@ export function BuddyCharacter({
   avatarKey: string;
   alt: string;
   wearables?: EquippedWearables | undefined;
+  wearableColors?: WearableColorMap | undefined;
   /** Portrait circular badges crop tightly to the face, so handheld props can optionally be omitted */
   hideHandheld?: boolean;
   className?: string;
@@ -31,18 +35,57 @@ export function BuddyCharacter({
   const hat = getWearableById(wearables?.hat);
   const glasses = getWearableById(wearables?.glasses);
   const neck = getWearableById(wearables?.neck);
+  // Support dedicated "back" slot AND backward-compatible legacy cape placed in "neck"
+  const back = getWearableById(wearables?.back) ?? (neck?.layer === "back" ? neck : undefined);
+  const frontNeck = neck && neck.layer !== "back" ? neck : undefined;
   const hand = hideHandheld ? undefined : getWearableById(wearables?.hand);
 
-  const isBackCape = neck?.layer === "back";
   const hatRot = (anchors.hat.rot ?? 0) + (hat?.extraRot ?? 0);
   const handRot = (anchors.hand.rot ?? 0) + (hand?.extraRot ?? 0);
 
+  // Recolour every active layer (paired front + back wrap layers stay 100% synchronized!)
+  const backSrc = useRecoloredImageUrl(
+    back?.imageUrl,
+    back?.id,
+    back ? wearableColors?.[back.id] : undefined,
+  );
+  const backFrontClaspSrc = useRecoloredImageUrl(
+    back?.frontImageUrl,
+    back?.id,
+    back ? wearableColors?.[back.id] : undefined,
+  );
+  const neckBackSrc = useRecoloredImageUrl(
+    frontNeck?.backImageUrl,
+    frontNeck?.id,
+    frontNeck ? wearableColors?.[frontNeck.id] : undefined,
+  );
+  const neckFrontSrc = useRecoloredImageUrl(
+    frontNeck?.imageUrl,
+    frontNeck?.id,
+    frontNeck ? wearableColors?.[frontNeck.id] : undefined,
+  );
+  const glassesSrc = useRecoloredImageUrl(
+    glasses?.imageUrl,
+    glasses?.id,
+    glasses ? wearableColors?.[glasses.id] : undefined,
+  );
+  const hatSrc = useRecoloredImageUrl(
+    hat?.imageUrl,
+    hat?.id,
+    hat ? wearableColors?.[hat.id] : undefined,
+  );
+  const handSrc = useRecoloredImageUrl(
+    hand?.imageUrl,
+    hand?.id,
+    hand ? wearableColors?.[hand.id] : undefined,
+  );
+
   return (
     <span className={`cp-buddy-char ${className}`.trim()}>
-      {/* 1a. Back layer: Superhero Cape draping behind character shoulders */}
-      {neck && isBackCape && (
+      {/* 1a. Back slot layer: Superhero Cape / Wings / Backpack behind character shoulders */}
+      {back && backSrc && (
         <img
-          src={neck.imageUrl}
+          src={backSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -50,16 +93,16 @@ export function BuddyCharacter({
           style={{
             left: `${anchors.cape.x}%`,
             top: `${anchors.cape.y}%`,
-            width: `${anchors.cape.w * (neck.scaleMult ?? 1)}%`,
-            transform: `translate(-50%, ${neck.seatY ?? 0}%)`,
+            width: `${anchors.cape.w * (back.scaleMult ?? 1)}%`,
+            transform: `translate(-50%, ${back.seatY ?? 0}%)`,
           }}
         />
       )}
 
-      {/* 1b. Back wrap layer: Rear collar loop of Scarf or Medal ribbon behind neck */}
-      {neck && !isBackCape && neck.backImageUrl && (
+      {/* 1b. Back wrap layer: Rear collar loop of Scarf or Medal lanyard behind neck */}
+      {frontNeck && neckBackSrc && (
         <img
-          src={neck.backImageUrl}
+          src={neckBackSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -67,8 +110,8 @@ export function BuddyCharacter({
           style={{
             left: `${anchors.neck.x}%`,
             top: `${anchors.neck.y}%`,
-            width: `${anchors.neck.w * (neck.scaleMult ?? 1)}%`,
-            transform: `translate(-50%, ${neck.seatY ?? -22}%)`,
+            width: `${anchors.neck.w * (frontNeck.scaleMult ?? 1)}%`,
+            transform: `translate(-50%, ${frontNeck.seatY ?? -22}%)`,
           }}
         />
       )}
@@ -82,10 +125,10 @@ export function BuddyCharacter({
         onError={onImageError}
       />
 
-      {/* 3a. Front Cape Collar + Golden Star Clasp */}
-      {neck && isBackCape && neck.frontImageUrl && (
+      {/* 3a. Front Cape Collar + Golden Star Clasp (when back item has a front clasp) */}
+      {back && backFrontClaspSrc && (
         <img
-          src={neck.frontImageUrl}
+          src={backFrontClaspSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -99,10 +142,10 @@ export function BuddyCharacter({
         />
       )}
 
-      {/* 3b. Front Neckwear (Bowtie / Scarf front wrap / Medal V-ribbon) */}
-      {neck && !isBackCape && (
+      {/* 3b. Front Neckwear (Bowtie / Scarf front wrap / Medal lanyard) */}
+      {frontNeck && neckFrontSrc && (
         <img
-          src={neck.imageUrl}
+          src={neckFrontSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -110,16 +153,16 @@ export function BuddyCharacter({
           style={{
             left: `${anchors.neck.x}%`,
             top: `${anchors.neck.y}%`,
-            width: `${anchors.neck.w * (neck.scaleMult ?? 1)}%`,
-            transform: `translate(-50%, ${neck.seatY ?? -22}%)`,
+            width: `${anchors.neck.w * (frontNeck.scaleMult ?? 1)}%`,
+            transform: `translate(-50%, ${frontNeck.seatY ?? -22}%)`,
           }}
         />
       )}
 
       {/* 4. Eyewear centered precisely across eyes */}
-      {glasses && (
+      {glasses && glassesSrc && (
         <img
-          src={glasses.imageUrl}
+          src={glassesSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -134,9 +177,9 @@ export function BuddyCharacter({
       )}
 
       {/* 5. Headwear seated snugly between ears / horns */}
-      {hat && (
+      {hat && hatSrc && (
         <img
-          src={hat.imageUrl}
+          src={hatSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
@@ -151,9 +194,9 @@ export function BuddyCharacter({
       )}
 
       {/* 6. Handheld Prop held neatly at right paw/side */}
-      {hand && (
+      {hand && handSrc && (
         <img
-          src={hand.imageUrl}
+          src={handSrc}
           alt=""
           aria-hidden="true"
           draggable={false}
