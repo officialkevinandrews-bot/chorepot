@@ -153,8 +153,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/hat-pirate-captain.webp",
     description: "Jaunty navy-and-gold pirate hat with a golden star crest",
-    scaleMult: 1.28,
-    seatY: -76,
+    scaleMult: 1.38,
+    seatY: -66,
   },
   {
     id: "hat-princess-tiara",
@@ -163,8 +163,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 55,
     imageUrl: "/buddy/wearables/hat-princess-tiara.webp",
     description: "Gleaming silver crystal tiara topped with a rose heart gem",
-    scaleMult: 1.06,
-    seatY: -76,
+    scaleMult: 1.12,
+    seatY: -66,
   },
   {
     id: "hat-artist-beret",
@@ -173,8 +173,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-artist-beret.webp",
     description: "Plump berry-red wool beret pinned with a tiny gold star",
-    scaleMult: 1.18,
-    seatY: -72,
+    scaleMult: 1.24,
+    seatY: -66,
   },
   {
     id: "hat-cowboy-star",
@@ -183,8 +183,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 50,
     imageUrl: "/buddy/wearables/hat-cowboy-star.webp",
     description: "Suede western hat with turquoise band and sheriff star",
-    scaleMult: 1.32,
-    seatY: -72,
+    scaleMult: 1.4,
+    seatY: -68,
   },
   {
     id: "hat-sailor-cap",
@@ -193,8 +193,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/hat-sailor-cap.webp",
     description: "Crisp white sailor cap with navy band and golden anchor",
-    scaleMult: 1.16,
-    seatY: -76,
+    scaleMult: 1.2,
+    seatY: -68,
   },
   {
     id: "hat-strawberry-bucket",
@@ -203,8 +203,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/hat-strawberry-bucket.webp",
     description: "Sweet pastel pink bucket hat covered in tiny strawberries",
-    scaleMult: 1.2,
-    seatY: -64,
+    scaleMult: 1.24,
+    seatY: -62,
   },
   {
     id: "hat-sleepy-nightcap",
@@ -213,8 +213,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/hat-sleepy-nightcap.webp",
     description: "Cosy moon-and-stars bedtime cap with fluffy cream pom-pom",
-    scaleMult: 1.24,
-    seatY: -70,
+    scaleMult: 1.28,
+    seatY: -64,
   },
   {
     id: "hat-halo-cloud",
@@ -223,8 +223,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 70,
     imageUrl: "/buddy/wearables/hat-halo-cloud.webp",
     description: "Luminous floating golden halo with twin twinkling sparkles",
-    scaleMult: 1.16,
-    seatY: -125,
+    scaleMult: 1.0,
+    seatY: -116,
   },
 
   // Eyewear (10)
