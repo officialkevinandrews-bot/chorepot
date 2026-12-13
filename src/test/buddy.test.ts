@@ -70,7 +70,8 @@ describe("ChorePot 50 Child Avatars & Buddy Assets", () => {
     }
   });
 
-  it("has all generated habitats, props, snacks, toys, and chest sprites on disk", () => {
+  it("has all generated habitats, 40 props, snacks, toys, and chest sprites on disk", () => {
+    expect(BUDDY_PROPS).toHaveLength(40);
     for (const h of BUDDY_HABITATS) {
       const p = path.join(PUBLIC_DIR, h.imageUrl.replace(/^\/+/, ""));
       expect(fs.existsSync(p), `Missing habitat: ${p}`).toBe(true);
@@ -83,8 +84,8 @@ describe("ChorePot 50 Child Avatars & Buddy Assets", () => {
     expect(fs.existsSync(path.join(PUBLIC_DIR, "buddy", "items", "chest-open.webp"))).toBe(true);
   });
 
-  it("has all 20 anime wearables (plus 3D wrap back/front layers) on disk, zero free starters, and 50/50 calibrated anchors", () => {
-    expect(BUDDY_WEARABLES).toHaveLength(20);
+  it("has all 60 anime wearables (plus 3D wrap back/front layers) on disk, zero free starters, and 50/50 calibrated anchors", () => {
+    expect(BUDDY_WEARABLES).toHaveLength(60);
     for (const w of BUDDY_WEARABLES) {
       expect(w.price).toBeGreaterThan(0);
       const p = path.join(PUBLIC_DIR, w.imageUrl.replace(/^\/+/, ""));
@@ -102,9 +103,11 @@ describe("ChorePot 50 Child Avatars & Buddy Assets", () => {
     const scarf = BUDDY_WEARABLES.find((w) => w.id === "neck-striped-scarf");
     const medal = BUDDY_WEARABLES.find((w) => w.id === "neck-gold-medal");
     const cape = BUDDY_WEARABLES.find((w) => w.id === "neck-hero-cape");
+    const wizardCloak = BUDDY_WEARABLES.find((w) => w.id === "back-star-cape");
     expect(scarf?.backImageUrl).toBe("/buddy/wearables/neck-striped-scarf-back.webp");
     expect(medal?.backImageUrl).toBe("/buddy/wearables/neck-gold-medal-back.webp");
     expect(cape?.frontImageUrl).toBe("/buddy/wearables/neck-hero-cape-front.webp");
+    expect(wizardCloak?.frontImageUrl).toBe("/buddy/wearables/back-star-cape-front.webp");
 
     const bunny = getChildAvatarByKey("bella-bunny")!;
     const fresh = createDefaultBuddyState(bunny);
