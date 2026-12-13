@@ -1,4 +1,5 @@
 # Family chore app
+- [ ] Produce and check the narrated ChorePot feature walkthrough video (rendering in progress)
 - [x] Add and verify the approved public sitemap and robots.txt reference
 - [x] Resolve reported preview type errors
 - [x] Public landing page with feature walkthrough & real app screenshots
