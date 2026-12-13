@@ -45,12 +45,14 @@ describe("ChorePot Buddy & 50-Avatar UI", () => {
     expect(screen.getByText(/Den Customiser & Star Shop/i)).toBeInTheDocument();
     expect(screen.getByText(/Magical Treehouse/i)).toBeInTheDocument();
 
-    // Open All 50 Buddies tab and verify search across all 50 characters
+    // Open All 50 Buddies tab and verify search + switching keeps the chosen avatar
     fireEvent.click(screen.getByRole("tab", { name: /All 50 Buddies & Playdates/i }));
     expect(screen.getByText(/All \(50\)/i)).toBeInTheDocument();
     const search = screen.getByLabelText(/Search child buddies/i);
     fireEvent.change(search, { target: { value: "Capybara" } });
-    expect(screen.getByText("Caleb Capybara")).toBeInTheDocument();
+    const capyTile = screen.getByRole("option", { name: /Caleb Capybara/i });
+    fireEvent.click(capyTile);
+    expect(screen.getByRole("button", { name: /Pet Caleb Capybara/i })).toBeInTheDocument();
   });
 
   it("shows illustrated child avatar portraits and Bonus Treat approval option in Parent View", () => {

@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -319,8 +319,14 @@ export function Dashboard({
     choreFrequency === "daily" ? 7 : choreFrequency === "once" ? 1 : Math.max(1, choreDays.length);
   const formRewardPreviewPence = Math.max(0, Math.round((Number(choreValueStr) || 0) * 100));
 
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const buddyWriteInFlightRef = useRef(0);
+
   useEffect(() => {
-    setData(family);
+    if (buddyWriteInFlightRef.current === 0) {
+      setData(family);
+    }
   }, [family]);
 
   useEffect(() => {
@@ -400,24 +406,30 @@ export function Dashboard({
   const visibleNavigation = baseNavigation.filter((n) => !n.childOnly || isChild);
 
   async function saveBuddyState(childId: string, nextBuddy: BuddyState, successToast?: string) {
-    setData((prev) => ({
-      ...prev,
+    const baseData = dataRef.current;
+    const optimistic: Family = {
+      ...baseData,
       buddies: {
-        ...(prev.buddies ?? {}),
+        ...(baseData.buddies ?? {}),
         [childId]: nextBuddy,
       },
-    }));
+    };
+    setData(optimistic);
     if (successToast) toast.success(successToast);
-    if (data.id === "demo") return;
+    if (baseData.id === "demo") return;
+    buddyWriteInFlightRef.current += 1;
     try {
-      const updated = await executeFamilyAction(data, "buddy_update", {
+      await queryClient.cancelQueries({ queryKey: ["family"] });
+      const updated = await executeFamilyAction(baseData, "buddy_update", {
         childId,
         buddyState: nextBuddy,
       });
       setData(updated);
-      onRefresh?.();
+      queryClient.setQueryData(["family"], updated);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save buddy progress");
+    } finally {
+      buddyWriteInFlightRef.current = Math.max(0, buddyWriteInFlightRef.current - 1);
     }
   }
 
@@ -427,32 +439,39 @@ export function Dashboard({
     nextDef: ChildAvatarDef,
   ) {
     if (!activeBuddyState) return;
+    const baseData = dataRef.current;
     const oldDef = activeBuddyAvatarDef;
     const isUsingDefaultName =
       !activeBuddyState.nickname?.trim() ||
       (oldDef && activeBuddyState.nickname.trim() === oldDef.name);
     const nextBuddy: BuddyState = {
       ...activeBuddyState,
+      avatarKey: nextDef.key,
       ...(isUsingDefaultName ? { nickname: nextDef.name } : {}),
       updatedAt: new Date().toISOString(),
     };
-    setData((prev) => ({
-      ...prev,
-      members: prev.members.map((m) => (m.id === childId ? { ...m, avatar: avatarValue } : m)),
-      buddies: { ...(prev.buddies ?? {}), [childId]: nextBuddy },
-    }));
+    const optimistic: Family = {
+      ...baseData,
+      members: baseData.members.map((m) => (m.id === childId ? { ...m, avatar: avatarValue } : m)),
+      buddies: { ...(baseData.buddies ?? {}), [childId]: nextBuddy },
+    };
+    setData(optimistic);
     toast.success(`Switched buddy to ${nextDef.name}!`);
-    if (data.id === "demo") return;
+    if (baseData.id === "demo") return;
+    buddyWriteInFlightRef.current += 1;
     try {
-      const updated = await executeFamilyAction(data, "buddy_switch_avatar", {
+      await queryClient.cancelQueries({ queryKey: ["family"] });
+      const updated = await executeFamilyAction(baseData, "buddy_switch_avatar", {
         childId,
         avatar: avatarValue,
         buddyState: nextBuddy,
       });
       setData(updated);
-      onRefresh?.();
+      queryClient.setQueryData(["family"], updated);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not switch buddy");
+    } finally {
+      buddyWriteInFlightRef.current = Math.max(0, buddyWriteInFlightRef.current - 1);
     }
   }
 
@@ -544,8 +563,9 @@ export function Dashboard({
       choreRewardMode(approvedChore) === "all_days" &&
       (approvedChore.completedDays?.length ?? 0) + 1 < choreScheduledDaysCount(approvedChore);
     try {
-      const updatedFamily = await executeFamilyAction(data, action, payload);
+      const updatedFamily = await executeFamilyAction(dataRef.current, action, payload);
       setData(updatedFamily);
+      queryClient.setQueryData(["family"], updatedFamily);
       onRefresh?.();
 
       const successMsg =
@@ -992,6 +1012,7 @@ export function Dashboard({
           });
         }
         setData(latestFamily);
+        queryClient.setQueryData(["family"], latestFamily);
         onRefresh?.();
         toast.success("Profile updated");
         setModal(null);

@@ -553,6 +553,7 @@ export type BuddyCelebration = {
 };
 
 export type BuddyState = {
+  avatarKey?: string;
   nickname?: string;
   stars: number;
   totalStarsEarned: number;

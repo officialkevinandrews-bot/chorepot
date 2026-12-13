@@ -97,10 +97,16 @@ export type PendingInvite = {
   createdAt: string;
 };
 
+export type AvatarOverride = {
+  avatar: string;
+  updatedAt: string;
+};
+
 export type MemberPreferences = {
   celebrations?: boolean;
   clearedNotificationsAt?: string;
   themeColor?: ChildThemeColor;
+  avatarOverride?: AvatarOverride;
   customGoals?: Goal[];
   goalOverrides?: Record<string, GoalOverride>;
   householdConfig?: HouseholdConfig;
@@ -1573,6 +1579,7 @@ export type HouseholdConfig = {
   onboardingCompleted?: boolean;
   parentPin?: string;
   childThemes?: Record<string, ChildThemeColor>;
+  childAvatars?: Record<string, AvatarOverride>;
   managedChildren?: ManagedChild[];
   pendingInvites?: PendingInvite[];
   customChores?: Chore[];

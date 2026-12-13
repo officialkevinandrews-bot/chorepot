@@ -33,6 +33,7 @@ import {
   getDailyChestProgress,
   type BuddyEvent,
 } from "../features/family/buddy";
+import { resolveEffectiveChildAvatar } from "../features/family/family-client";
 import { currentWeekKey, today, type Chore } from "../features/family/model";
 
 const PUBLIC_DIR = path.resolve(process.cwd(), "public");
@@ -282,5 +283,58 @@ describe("ChorePot Buddy Tamagotchi Engine", () => {
     });
     expect(line).toContain("Tidy your desk");
     expect(line).toContain("+20⭐");
+  });
+
+  it("persists child avatar switches across Kid Mode, real child accounts, and multi-device updates without reverting", () => {
+    // 1. Parent switches a real child account's avatar in Kid Mode while profiles.avatar is still legacy "🌱"
+    const fromParentKidMode = resolveEffectiveChildAvatar(
+      "real-child-1",
+      "🌱",
+      {
+        "real-child-1": {
+          avatar: "avatar:drusilla-dragon",
+          updatedAt: "2026-12-13T15:35:00Z",
+        },
+      },
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(fromParentKidMode).toBe("avatar:drusilla-dragon");
+
+    // 2. Child later switches their own avatar on their own device — newer child override wins
+    const childSwitchedLater = resolveEffectiveChildAvatar(
+      "real-child-1",
+      "🌱",
+      {
+        "real-child-1": {
+          avatar: "avatar:drusilla-dragon",
+          updatedAt: "2026-12-13T15:35:00Z",
+        },
+      },
+      {
+        avatar: "avatar:barry-blue-shark",
+        updatedAt: "2026-12-13T15:36:00Z",
+      },
+      undefined,
+      undefined,
+    );
+    expect(childSwitchedLater).toBe("avatar:barry-blue-shark");
+
+    // 3. Petting on another device (newer buddyState.updatedAt) does NOT revert an explicit avatar switch
+    const olderBuddy = createDefaultBuddyState(bunny, "2026-12-13T15:37:00Z");
+    olderBuddy.avatarKey = "bella-bunny";
+    const stillShark = resolveEffectiveChildAvatar(
+      "real-child-1",
+      "👧🏼",
+      {},
+      {
+        avatar: "avatar:barry-blue-shark",
+        updatedAt: "2026-12-13T15:36:00Z",
+      },
+      olderBuddy,
+      undefined,
+    );
+    expect(stillShark).toBe("avatar:barry-blue-shark");
   });
 });

@@ -17,6 +17,7 @@ import {
   resolveChoreCategory,
   resolveChorePriority,
   today,
+  type AvatarOverride,
   type ChildThemeColor,
   type Chore,
   type ChoreCategory,
@@ -37,7 +38,7 @@ import {
   type PendingInvite,
   type WeeklyBonusWeek,
 } from "./model";
-import { resolveBuddyAvatarForChild } from "./avatars";
+import { extractAvatarKey, avatarValueForKey, resolveBuddyAvatarForChild } from "./avatars";
 import {
   PARENT_BONUS_TREAT_STARS,
   SIBLING_CHEER_RECEIVER_STARS,
@@ -71,6 +72,12 @@ function parsePreferences(raw: Json | null | undefined): MemberPreferences {
   }
   if (isChildThemeColor(obj["themeColor"])) {
     prefs.themeColor = obj["themeColor"];
+  }
+  if (obj["avatarOverride"] && typeof obj["avatarOverride"] === "object") {
+    const ao = obj["avatarOverride"] as Record<string, unknown>;
+    if (typeof ao["avatar"] === "string" && typeof ao["updatedAt"] === "string") {
+      prefs.avatarOverride = { avatar: ao["avatar"], updatedAt: ao["updatedAt"] };
+    }
   }
   if (Array.isArray(obj["customGoals"])) {
     prefs.customGoals = obj["customGoals"] as Goal[];
@@ -172,6 +179,50 @@ function collectLatestOverrides<T extends { updatedAt?: string }>(
   return result;
 }
 
+export function resolveEffectiveChildAvatar(
+  childId: string,
+  fallbackAvatar: string,
+  mergedChildAvatars: Record<string, AvatarOverride>,
+  ownOverride?: AvatarOverride,
+  ownBuddy?: BuddyState,
+  parentBuddy?: BuddyState,
+): string {
+  // 1. Explicit avatar switches (child own device vs parent Kid Mode) — newest wins
+  const explicit: Array<{ avatar: string; updatedAt: string }> = [];
+  if (ownOverride?.avatar) {
+    explicit.push({ avatar: ownOverride.avatar, updatedAt: ownOverride.updatedAt ?? "" });
+  }
+  const parentOverride = mergedChildAvatars[childId];
+  if (parentOverride?.avatar) {
+    explicit.push({ avatar: parentOverride.avatar, updatedAt: parentOverride.updatedAt ?? "" });
+  }
+  if (explicit.length > 0) {
+    explicit.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    return explicit[explicit.length - 1]!.avatar;
+  }
+
+  // 2. Fallback to buddyState.avatarKey if no explicit override record exists yet
+  const fromBuddy: Array<{ avatar: string; updatedAt: string }> = [];
+  if (ownBuddy?.avatarKey && extractAvatarKey(avatarValueForKey(ownBuddy.avatarKey))) {
+    fromBuddy.push({
+      avatar: avatarValueForKey(ownBuddy.avatarKey),
+      updatedAt: ownBuddy.updatedAt ?? "",
+    });
+  }
+  if (parentBuddy?.avatarKey && extractAvatarKey(avatarValueForKey(parentBuddy.avatarKey))) {
+    fromBuddy.push({
+      avatar: avatarValueForKey(parentBuddy.avatarKey),
+      updatedAt: parentBuddy.updatedAt ?? "",
+    });
+  }
+  if (fromBuddy.length > 0) {
+    fromBuddy.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    return fromBuddy[fromBuddy.length - 1]!.avatar;
+  }
+
+  return fallbackAvatar;
+}
+
 function buildNextHouseholdConfig(
   family: Family,
   patch: Partial<HouseholdConfig>,
@@ -196,6 +247,7 @@ function buildNextHouseholdConfig(
     managedChildren: patch.managedChildren ?? base.managedChildren ?? [],
     pendingInvites: patch.pendingInvites ?? base.pendingInvites ?? [],
     childThemes: patch.childThemes ?? base.childThemes ?? {},
+    childAvatars: patch.childAvatars ?? base.childAvatars ?? {},
     customChores: patch.customChores ?? base.customChores ?? [],
     customLedger: patch.customLedger ?? base.customLedger ?? [],
     customNotifications: patch.customNotifications ?? base.customNotifications ?? [],
@@ -270,6 +322,18 @@ export async function loadFamilyFromSupabase(
       mergedChildThemes[m.id] = m.preferences.themeColor;
     }
   }
+  const mergedChildAvatars = collectLatestOverrides<AvatarOverride>(
+    parentMembers.map((m) => m.preferences?.householdConfig?.childAvatars),
+  );
+  const mergedChildBuddiesRaw: Record<string, BuddyState> = {};
+  for (const pc of parentConfigs) {
+    for (const [cid, b] of Object.entries(pc.childBuddies ?? {})) {
+      const prev = mergedChildBuddiesRaw[cid];
+      if (!prev || (b.updatedAt ?? "").localeCompare(prev.updatedAt ?? "") >= 0) {
+        mergedChildBuddiesRaw[cid] = b;
+      }
+    }
+  }
   const mergedChoreOverrides = collectLatestOverrides<ChoreOverride>(
     parentMembers.map((m) => m.preferences?.householdConfig?.choreOverrides),
   );
@@ -292,6 +356,14 @@ export async function loadFamilyFromSupabase(
       const fallbackTheme = CHILD_THEMES[childThemeIdx++ % CHILD_THEMES.length]?.id ?? "sunset";
       return {
         ...m,
+        avatar: resolveEffectiveChildAvatar(
+          m.id,
+          m.avatar,
+          mergedChildAvatars,
+          m.preferences?.avatarOverride,
+          m.preferences?.buddyState,
+          mergedChildBuddiesRaw[m.id],
+        ),
         themeColor: mergedChildThemes[m.id] ?? m.themeColor ?? fallbackTheme,
       };
     }),
@@ -300,7 +372,14 @@ export async function loadFamilyFromSupabase(
       return {
         id: mc.id,
         name: mc.name,
-        avatar: mc.avatar,
+        avatar: resolveEffectiveChildAvatar(
+          mc.id,
+          mc.avatar,
+          mergedChildAvatars,
+          undefined,
+          undefined,
+          mergedChildBuddiesRaw[mc.id],
+        ),
         role: "child",
         isManaged: true as const,
         themeColor: mergedChildThemes[mc.id] ?? mc.themeColor ?? fallbackTheme,
@@ -380,15 +459,7 @@ export async function loadFamilyFromSupabase(
   const onboardingCompleted =
     latestConfig?.onboardingCompleted ?? (hasAnyChildren || hasAnyContent);
 
-  const mergedChildBuddies: Record<string, BuddyState> = {};
-  for (const pc of parentConfigs) {
-    for (const [cid, b] of Object.entries(pc.childBuddies ?? {})) {
-      const prev = mergedChildBuddies[cid];
-      if (!prev || (b.updatedAt ?? "").localeCompare(prev.updatedAt ?? "") >= 0) {
-        mergedChildBuddies[cid] = b;
-      }
-    }
-  }
+  const mergedChildBuddies: Record<string, BuddyState> = mergedChildBuddiesRaw;
 
   const buddyEventMap = new Map<string, BuddyEvent>();
   for (const pc of parentConfigs) {
@@ -435,6 +506,7 @@ export async function loadFamilyFromSupabase(
     managedChildren: latestConfig?.managedChildren ?? [],
     pendingInvites: latestConfig?.pendingInvites ?? [],
     childThemes: mergedChildThemes,
+    childAvatars: mergedChildAvatars,
     customChores,
     customLedger,
     customNotifications: customNotices,
@@ -2073,6 +2145,14 @@ export async function executeFamilyAction(
     const avatar = String(payload["avatar"] ?? "").trim();
     const nextBuddyRaw = payload["buddyState"] as BuddyState | undefined;
     if (!avatar) throw new Error("Choose an avatar first");
+    const avatarKey = extractAvatarKey(avatar);
+    const stampedBuddy: BuddyState | undefined = nextBuddyRaw
+      ? {
+          ...nextBuddyRaw,
+          ...(avatarKey ? { avatarKey } : {}),
+          updatedAt: nowIso,
+        }
+      : undefined;
 
     if (family.role === "child" && childId === family.userId) {
       const { data: currentData, error: fetchErr } = await supabase
@@ -2083,13 +2163,21 @@ export async function executeFamilyAction(
       if (fetchErr) throw new Error(fetchErr.message);
       const nextPrefs: MemberPreferences = {
         ...parsePreferences(currentData?.preferences),
-        ...(nextBuddyRaw ? { buddyState: { ...nextBuddyRaw, updatedAt: nowIso } } : {}),
+        avatarOverride: { avatar, updatedAt: nowIso },
+        ...(stampedBuddy ? { buddyState: stampedBuddy } : {}),
       };
-      const { error } = await supabase
+      // Always persist in preferences JSONB first (no column length constraints); also mirror to profiles.avatar when accepted
+      const { error: combinedErr } = await supabase
         .from("profiles")
         .update({ avatar, preferences: nextPrefs as unknown as Json })
         .eq("id", family.userId);
-      if (error) throw new Error(error.message);
+      if (combinedErr) {
+        const { error: prefsOnlyErr } = await supabase
+          .from("profiles")
+          .update({ preferences: nextPrefs as unknown as Json })
+          .eq("id", family.userId);
+        if (prefsOnlyErr) throw new Error(prefsOnlyErr.message);
+      }
     } else {
       const nextManaged = (cfg.managedChildren ?? []).map((mc) =>
         mc.id === childId ? { ...mc, avatar } : mc,
@@ -2100,11 +2188,15 @@ export async function executeFamilyAction(
           family,
           {
             managedChildren: nextManaged,
-            ...(nextBuddyRaw
+            childAvatars: {
+              ...(cfg.childAvatars ?? {}),
+              [childId]: { avatar, updatedAt: nowIso },
+            },
+            ...(stampedBuddy
               ? {
                   childBuddies: {
                     ...(cfg.childBuddies ?? {}),
-                    [childId]: { ...nextBuddyRaw, updatedAt: nowIso },
+                    [childId]: stampedBuddy,
                   },
                 }
               : {}),
@@ -2235,10 +2327,26 @@ export async function executeFamilyAction(
       .single();
     if (fetchErr) throw new Error(fetchErr.message);
 
+    const avatarKey = extractAvatarKey(avatar);
+    const existingPrefs = parsePreferences(currentData?.preferences);
     const nextPrefs: MemberPreferences = {
-      ...parsePreferences(currentData?.preferences),
+      ...existingPrefs,
       celebrations,
       ...(themeColor ? { themeColor } : {}),
+      ...(family.role === "child"
+        ? {
+            avatarOverride: { avatar, updatedAt: nowIso },
+            ...(existingPrefs.buddyState && avatarKey
+              ? {
+                  buddyState: {
+                    ...existingPrefs.buddyState,
+                    avatarKey,
+                    updatedAt: nowIso,
+                  },
+                }
+              : {}),
+          }
+        : {}),
     };
 
     const { error } = await supabase
@@ -2249,7 +2357,16 @@ export async function executeFamilyAction(
         preferences: nextPrefs as unknown as Json,
       })
       .eq("id", family.userId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      const { error: fallbackErr } = await supabase
+        .from("profiles")
+        .update({
+          name,
+          preferences: nextPrefs as unknown as Json,
+        })
+        .eq("id", family.userId);
+      if (fallbackErr) throw new Error(fallbackErr.message);
+    }
   } else {
     throw new Error(`Unsupported action: ${action}`);
   }
