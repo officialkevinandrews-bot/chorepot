@@ -98,10 +98,43 @@ import {
   type StarterChoreTemplate,
 } from "./model";
 import { AndroidDownloadCard } from "./android-download-card";
+import {
+  DEFAULT_CHILD_AVATAR_KEY,
+  avatarValueForKey,
+  resolveBuddyAvatarForChild,
+  type ChildAvatarDef,
+} from "./avatars";
+import { AvatarBadge, ChildAvatarPicker } from "./avatar-ui";
+import {
+  PARENT_BONUS_TREAT_STARS,
+  SIBLING_CHEER_RECEIVER_STARS,
+  SIBLING_CHEER_SENDER_STARS,
+  applyBuyItem,
+  applyClaimDailyChest,
+  applyClaimPaydayParty,
+  applyDailyCheckIn,
+  applyFeedSnack,
+  applyPerformTrick,
+  applyPetBuddy,
+  applyUseToy,
+  careStarsForChore,
+  clampStat,
+  computeBondRank,
+  computeLiveBuddyStats,
+  getDailyChestProgress,
+  localDateKey,
+  normalizeBuddyState,
+  type BuddyCheer,
+  type BuddyState,
+  type BuddyTrickId,
+} from "./buddy";
+import { BuddyOverviewHero } from "./buddy-stage";
+import { BuddyDenView } from "./buddy-view";
 import { ChoreIcon, ChoreIconBox, ChoreIconPicker } from "./chore-icon";
 
-const navigation = [
+const baseNavigation = [
   { name: "Overview", short: "Overview", icon: LayoutDashboard },
+  { name: "My Buddy", short: "Buddy", icon: Sparkles, childOnly: true },
   { name: "Chores", short: "Chores", icon: ListChecks },
   { name: "Weekly schedule", short: "Schedule", icon: CalendarDays },
   { name: "Pocket money", short: "Money", icon: Wallet },
@@ -109,7 +142,6 @@ const navigation = [
 ];
 
 const goalEmojis = ["🧱", "🎨", "🎮", "🚲", "🧸", "⚽", "🎧", "📚", "🛹"];
-const childAvatars = ["👧🏼", "🧑🏼‍🚀", "👩🏻‍🎨", "🦊", "🐼", "🦁", "🐸", "🦄"];
 const rewardPresets = [20, 50, 100, 200, 500];
 
 const modalTitles: Record<string, string> = {
@@ -155,7 +187,11 @@ export function Dashboard({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteTab, setInviteTab] = useState<"direct_child" | "link">("direct_child");
   const [newChildName, setNewChildName] = useState("");
-  const [newChildAvatar, setNewChildAvatar] = useState("👧🏼");
+  const [newChildAvatar, setNewChildAvatar] = useState(avatarValueForKey(DEFAULT_CHILD_AVATAR_KEY));
+  const [settingsAvatar, setSettingsAvatar] = useState(
+    family.members.find((m) => m.id === family.userId)?.avatar ?? "👩🏻",
+  );
+  const [reviewBonusNote, setReviewBonusNote] = useState("");
   const [newChildTheme, setNewChildTheme] = useState<ChildThemeColor>("sunset");
   const [newChildEmail, setNewChildEmail] = useState("");
   const [newChildWithCode, setNewChildWithCode] = useState(true);
@@ -343,6 +379,159 @@ export function Dashboard({
     }
   }
 
+  const activeBuddyAvatarDef = activeChildMember
+    ? resolveBuddyAvatarForChild(activeChildMember.avatar, activeChildMember.id)
+    : null;
+  const activeBuddyState: BuddyState | null =
+    activeChildMember && activeBuddyAvatarDef
+      ? normalizeBuddyState(data.buddies?.[activeChildMember.id], activeBuddyAvatarDef)
+      : null;
+  const activeChildChores = activeChild
+    ? data.state.chores.filter((c) => c.childId === activeChild)
+    : [];
+  const activeSiblings = activeChild ? children.filter((c) => c.id !== activeChild) : [];
+  const activeBuddyHasAlert = Boolean(
+    activeBuddyState &&
+    (activeBuddyState.pendingCelebration ||
+      activeBuddyState.lastCheckInDate !== localDateKey() ||
+      getDailyChestProgress(activeChildChores, activeBuddyState).readyToClaim),
+  );
+
+  const visibleNavigation = baseNavigation.filter((n) => !n.childOnly || isChild);
+
+  async function saveBuddyState(childId: string, nextBuddy: BuddyState, successToast?: string) {
+    setData((prev) => ({
+      ...prev,
+      buddies: {
+        ...(prev.buddies ?? {}),
+        [childId]: nextBuddy,
+      },
+    }));
+    if (successToast) toast.success(successToast);
+    if (data.id === "demo") return;
+    try {
+      const updated = await executeFamilyAction(data, "buddy_update", {
+        childId,
+        buddyState: nextBuddy,
+      });
+      setData(updated);
+      onRefresh?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save buddy progress");
+    }
+  }
+
+  async function handleSwitchBuddyAvatar(
+    childId: string,
+    avatarValue: string,
+    nextDef: ChildAvatarDef,
+  ) {
+    if (!activeBuddyState) return;
+    const oldDef = activeBuddyAvatarDef;
+    const isUsingDefaultName =
+      !activeBuddyState.nickname?.trim() ||
+      (oldDef && activeBuddyState.nickname.trim() === oldDef.name);
+    const nextBuddy: BuddyState = {
+      ...activeBuddyState,
+      ...(isUsingDefaultName ? { nickname: nextDef.name } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === childId ? { ...m, avatar: avatarValue } : m)),
+      buddies: { ...(prev.buddies ?? {}), [childId]: nextBuddy },
+    }));
+    toast.success(`Switched buddy to ${nextDef.name}!`);
+    if (data.id === "demo") return;
+    try {
+      const updated = await executeFamilyAction(data, "buddy_switch_avatar", {
+        childId,
+        avatar: avatarValue,
+        buddyState: nextBuddy,
+      });
+      setData(updated);
+      onRefresh?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not switch buddy");
+    }
+  }
+
+  async function handleSendSiblingCheer(toChildId: string, message: string) {
+    if (!activeChild || !activeBuddyState || !activeChildMember) return;
+    const todayStr = localDateKey();
+    if (activeBuddyState.lastCheerSentDateByTarget[toChildId] === todayStr) {
+      toast.info("Already sent a high-five cheer today!");
+      return;
+    }
+    const targetMember = data.members.find((m) => m.id === toChildId);
+    if (data.id === "demo") {
+      const nowIso = new Date().toISOString();
+      const nextSender: BuddyState = {
+        ...activeBuddyState,
+        stars: activeBuddyState.stars + SIBLING_CHEER_SENDER_STARS,
+        totalStarsEarned: activeBuddyState.totalStarsEarned + SIBLING_CHEER_SENDER_STARS,
+        mood: clampStat(activeBuddyState.mood + 6),
+        xp: activeBuddyState.xp + 5,
+        lastCareAt: nowIso,
+        lastCheerSentDateByTarget: {
+          ...activeBuddyState.lastCheerSentDateByTarget,
+          [toChildId]: todayStr,
+        },
+        updatedAt: nowIso,
+      };
+      const targetDef = resolveBuddyAvatarForChild(targetMember?.avatar, toChildId);
+      const targetCur = normalizeBuddyState(data.buddies?.[toChildId], targetDef, nowIso);
+      const cheer: BuddyCheer = {
+        id: `demo-cheer-${Date.now()}`,
+        fromMemberId: activeChild,
+        fromName: activeChildMember.name,
+        fromAvatar: activeChildMember.avatar,
+        toChildId,
+        kind: "sibling_high_five",
+        message,
+        stars: SIBLING_CHEER_RECEIVER_STARS,
+        createdAt: nowIso,
+      };
+      const nextTarget: BuddyState = {
+        ...targetCur,
+        stars: targetCur.stars + SIBLING_CHEER_RECEIVER_STARS,
+        totalStarsEarned: targetCur.totalStarsEarned + SIBLING_CHEER_RECEIVER_STARS,
+        mood: clampStat(targetCur.mood + 12),
+        recentCheers: [cheer, ...targetCur.recentCheers].slice(0, 12),
+        updatedAt: nowIso,
+      };
+      setData((prev) => ({
+        ...prev,
+        buddies: {
+          ...(prev.buddies ?? {}),
+          [activeChild]: nextSender,
+          [toChildId]: nextTarget,
+        },
+      }));
+      toast.success(
+        `High-five sent to ${targetMember?.name ?? "sibling"}! (+${SIBLING_CHEER_SENDER_STARS}⭐)`,
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await executeFamilyAction(data, "buddy_send_cheer", {
+        fromChildId: activeChild,
+        toChildId,
+        message,
+      });
+      setData(updated);
+      onRefresh?.();
+      toast.success(
+        `High-five sent to ${targetMember?.name ?? "sibling"}! (+${SIBLING_CHEER_SENDER_STARS}⭐ kindness bonus)`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send cheer");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function act(action: string, payload: Record<string, unknown>) {
     setBusy(true);
     const approvedChore =
@@ -362,8 +551,10 @@ export function Dashboard({
       const successMsg =
         action === "approve"
           ? approvedIntermediateAllDays
-            ? "Day confirmed! Keep going to earn the weekly reward."
-            : "Approved! Pocket money added."
+            ? "Day confirmed! +Care Stars added for your buddy."
+            : payload["bonusTreat"]
+              ? `Approved + Bonus Buddy Treat (+${PARENT_BONUS_TREAT_STARS}⭐ & snack sent)! 🌟`
+              : "Approved! Pocket money & Care Stars added."
           : action === "apply_budget_split"
             ? "Budget saved!"
             : action === "complete"
@@ -405,10 +596,12 @@ export function Dashboard({
     if (kind === "invite") {
       setInviteTab("direct_child");
       setNewChildName("");
-      setNewChildAvatar("👧🏼");
+      setNewChildAvatar(avatarValueForKey(DEFAULT_CHILD_AVATAR_KEY));
       setNewChildTheme("sunset");
       setNewChildEmail("");
       setNewChildWithCode(true);
+    } else if (kind === "review") {
+      setReviewBonusNote("");
     } else if (kind === "chore") {
       setChoreModalTab("form");
       setLibraryCategory("all");
@@ -478,6 +671,7 @@ export function Dashboard({
       setSplitMode(anyPriced && anyUnpriced ? "unpriced_only" : "overwrite_all");
       setSplitOverwriteConfirmed(!anyPriced);
     } else if (kind === "payday" || kind === "settings") {
+      setSettingsAvatar(profile?.avatar ?? "👩🏻");
       const cfg = data.config ?? defaultHouseholdConfig;
       setPaydayFreq(cfg.paydayFrequency);
       setPaydayDay(cfg.paydayDay);
@@ -787,7 +981,7 @@ export function Dashboard({
       try {
         let latestFamily = await executeFamilyAction(data, "update_profile", {
           name: value("name"),
-          avatar: value("avatar"),
+          avatar: isChild ? settingsAvatar : value("avatar"),
           celebrations: celebrationsChecked,
         });
         if (!isChild) {
@@ -886,10 +1080,16 @@ export function Dashboard({
               {prioInfo.stars}
             </span>
             {!isChild && (
-              <span>
-                {m?.avatar} {m?.name}
+              <span className="inline-flex items-center gap-1">
+                <AvatarBadge avatar={m?.avatar} name={m?.name} size="xs" /> {m?.name}
               </span>
             )}
+            <span
+              className="buddy-star-reward-pill"
+              title="Care Stars earned for your buddy when approved"
+            >
+              +{careStarsForChore(c)}⭐
+            </span>
             <span>{formatChoreSchedule(c)}</span>
             {totalDays > 1 && c.value > 0 && (
               <span className="chore-mode-pill">
@@ -1014,7 +1214,7 @@ export function Dashboard({
         </div>
         <div className="nav-label">FAMILY SPACE</div>
         <nav>
-          {navigation.map((n) => (
+          {visibleNavigation.map((n) => (
             <Button
               key={n.name}
               variant="ghost"
@@ -1028,6 +1228,9 @@ export function Dashboard({
               {n.name}
               {n.name === "Chores" && pending.length > 0 && (
                 <span className="nav-count">{pending.length}</span>
+              )}
+              {n.name === "My Buddy" && activeBuddyHasAlert && (
+                <span className="nav-buddy-dot" aria-label="Buddy update" />
               )}
             </Button>
           ))}
@@ -1049,7 +1252,12 @@ export function Dashboard({
             </Button>
           )}
           <div className="sidebar-profile">
-            <span className="avatar">{profile?.avatar}</span>
+            <AvatarBadge
+              avatar={profile?.avatar}
+              name={profile?.name}
+              size="md"
+              className="avatar"
+            />
             <div>
               <strong>{profile?.name}</strong>
               <small>
@@ -1109,7 +1317,12 @@ export function Dashboard({
               <Bell />
               {(visibleNotifications.length > 0 || (!isChild && pending.length > 0)) && <span />}
             </Button>
-            <span className="top-avatar">{profile?.avatar}</span>
+            <AvatarBadge
+              avatar={profile?.avatar}
+              name={profile?.name}
+              size="sm"
+              className="top-avatar"
+            />
           </div>
         </header>
 
@@ -1189,8 +1402,212 @@ export function Dashboard({
             )}
           </div>
 
+          {view === "My Buddy" &&
+            isChild &&
+            activeChild &&
+            activeChildMember &&
+            activeBuddyAvatarDef &&
+            activeBuddyState && (
+              <BuddyDenView
+                childMember={activeChildMember}
+                avatarDef={activeBuddyAvatarDef}
+                buddy={activeBuddyState}
+                childChores={activeChildChores}
+                allChores={data.state.chores}
+                siblings={activeSiblings}
+                paydayDay={data.config?.paydayDay ?? defaultHouseholdConfig.paydayDay}
+                busy={busy}
+                onPet={() => {
+                  void saveBuddyState(activeChild, applyPetBuddy(activeBuddyState));
+                }}
+                onCheckIn={() => {
+                  const res = applyDailyCheckIn(activeBuddyState);
+                  if (!res.alreadyCheckedIn) {
+                    void saveBuddyState(
+                      activeChild,
+                      res.next,
+                      res.usedStreakShield
+                        ? `Streak Shield saved your streak! +${res.awardedStars}⭐`
+                        : `Daily check-in! +${res.awardedStars}⭐ (${res.next.streakDays}-day streak!)`,
+                    );
+                  }
+                }}
+                onFeedSnack={(snackId) => {
+                  try {
+                    const res = applyFeedSnack(activeBuddyState, snackId, activeBuddyAvatarDef);
+                    void saveBuddyState(
+                      activeChild,
+                      res.next,
+                      res.isFavorite ? "Favourite snack! Bonus hearts & XP! 💖" : undefined,
+                    );
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Could not feed snack");
+                  }
+                }}
+                onUseToy={(toyId) => {
+                  try {
+                    void saveBuddyState(activeChild, applyUseToy(activeBuddyState, toyId));
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Could not play with toy");
+                  }
+                }}
+                onPerformTrick={(trickId: BuddyTrickId) => {
+                  try {
+                    void saveBuddyState(activeChild, applyPerformTrick(activeBuddyState, trickId));
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Could not perform trick");
+                  }
+                }}
+                onClaimChest={() => {
+                  try {
+                    const res = applyClaimDailyChest(
+                      activeBuddyState,
+                      activeChildChores,
+                      activeBuddyAvatarDef,
+                    );
+                    triggerCelebration();
+                    void saveBuddyState(
+                      activeChild,
+                      res.next,
+                      `Chore Chest opened! +${res.stars}⭐ & a favourite snack! 🎉`,
+                    );
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Could not open chest");
+                  }
+                }}
+                onClaimPaydayParty={() => {
+                  try {
+                    const res = applyClaimPaydayParty(activeBuddyState);
+                    triggerCelebration();
+                    void saveBuddyState(
+                      activeChild,
+                      res.next,
+                      `Payday Party! +${res.stars}⭐ & a Weekly Ribbon! 🎀`,
+                    );
+                  } catch (e) {
+                    toast.error(
+                      e instanceof Error ? e.message : "Could not celebrate Payday Party",
+                    );
+                  }
+                }}
+                onBuyOrEquip={(category, itemId) => {
+                  try {
+                    const next = applyBuyItem(activeBuddyState, category, itemId);
+                    void saveBuddyState(activeChild, next);
+                  } catch (e) {
+                    toast.error(e instanceof Error ? e.message : "Not enough Care Stars yet!");
+                  }
+                }}
+                onSaveNickname={(nickname) => {
+                  void saveBuddyState(
+                    activeChild,
+                    { ...activeBuddyState, nickname, updatedAt: new Date().toISOString() },
+                    nickname ? `Buddy named “${nickname}”!` : "Reset buddy name",
+                  );
+                }}
+                onSwitchAvatar={(val, def) => {
+                  void handleSwitchBuddyAvatar(activeChild, val, def);
+                }}
+                onToggleSound={() => {
+                  void saveBuddyState(activeChild, {
+                    ...activeBuddyState,
+                    soundEnabled: !activeBuddyState.soundEnabled,
+                    updatedAt: new Date().toISOString(),
+                  });
+                }}
+                onDismissCelebration={() => {
+                  const { pendingCelebration: _cleared, ...rest } = activeBuddyState;
+                  triggerCelebration();
+                  void saveBuddyState(activeChild, {
+                    ...rest,
+                    updatedAt: new Date().toISOString(),
+                  });
+                }}
+                onSendSiblingCheer={(toChildId, msg) => {
+                  void handleSendSiblingCheer(toChildId, msg);
+                }}
+                onJumpToChore={(c) => {
+                  open("complete", c);
+                }}
+              />
+            )}
+
           {view === "Overview" && (
             <>
+              {isChild &&
+                activeChild &&
+                activeChildMember &&
+                activeBuddyAvatarDef &&
+                activeBuddyState && (
+                  <BuddyOverviewHero
+                    childName={activeChildMember.name}
+                    avatarDef={activeBuddyAvatarDef}
+                    buddy={activeBuddyState}
+                    childChores={activeChildChores}
+                    allChores={data.state.chores}
+                    siblings={activeSiblings}
+                    busy={busy}
+                    onPet={() => {
+                      void saveBuddyState(activeChild, applyPetBuddy(activeBuddyState));
+                    }}
+                    onCheckIn={() => {
+                      const res = applyDailyCheckIn(activeBuddyState);
+                      if (!res.alreadyCheckedIn) {
+                        void saveBuddyState(
+                          activeChild,
+                          res.next,
+                          `Daily check-in! +${res.awardedStars}⭐ (${res.next.streakDays}-day streak!)`,
+                        );
+                      }
+                    }}
+                    onQuickFeed={(snackId) => {
+                      try {
+                        const res = applyFeedSnack(activeBuddyState, snackId, activeBuddyAvatarDef);
+                        void saveBuddyState(
+                          activeChild,
+                          res.next,
+                          res.isFavorite ? "Favourite snack! Bonus hearts! 💖" : undefined,
+                        );
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Could not feed snack");
+                      }
+                    }}
+                    onClaimChest={() => {
+                      try {
+                        const res = applyClaimDailyChest(
+                          activeBuddyState,
+                          activeChildChores,
+                          activeBuddyAvatarDef,
+                        );
+                        triggerCelebration();
+                        void saveBuddyState(
+                          activeChild,
+                          res.next,
+                          `Chore Chest opened! +${res.stars}⭐ & a favourite snack! 🎉`,
+                        );
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Could not open chest");
+                      }
+                    }}
+                    onToggleSound={() => {
+                      void saveBuddyState(activeChild, {
+                        ...activeBuddyState,
+                        soundEnabled: !activeBuddyState.soundEnabled,
+                        updatedAt: new Date().toISOString(),
+                      });
+                    }}
+                    onDismissCelebration={() => {
+                      const { pendingCelebration: _cleared, ...rest } = activeBuddyState;
+                      triggerCelebration();
+                      void saveBuddyState(activeChild, {
+                        ...rest,
+                        updatedAt: new Date().toISOString(),
+                      });
+                    }}
+                    onOpenBuddyDen={() => setView("My Buddy")}
+                  />
+                )}
+
               <section className="weekly-pot-card" aria-label="This week’s earnings pot">
                 <div className="weekly-pot-top">
                   <div>
@@ -1377,7 +1794,14 @@ export function Dashboard({
                                       {catInfo.emoji} {catInfo.shortLabel}
                                     </span>
                                     <span>·</span>
-                                    {member(c.childId)?.avatar} {member(c.childId)?.name}
+                                    <span className="inline-flex items-center gap-1">
+                                      <AvatarBadge
+                                        avatar={member(c.childId)?.avatar}
+                                        name={member(c.childId)?.name}
+                                        size="xs"
+                                      />
+                                      {member(c.childId)?.name}
+                                    </span>
                                     <span>·</span> Ready for review{" "}
                                     {c.proof && <Camera size={13} />}
                                     {choreScheduledDaysCount(c) > 1 &&
@@ -1451,7 +1875,7 @@ export function Dashboard({
                             className={child === m.id ? "selected" : ""}
                             onClick={() => setChild(m.id)}
                           >
-                            {m.avatar} {m.name}
+                            <AvatarBadge avatar={m.avatar} name={m.name} size="xs" /> {m.name}
                           </Button>
                         ))}
                       </div>
@@ -1482,13 +1906,22 @@ export function Dashboard({
                       .map((m) => {
                         const childPot = childWeeklySummary(data.state, m.id);
                         const childBonus = childWeeklyBonusInfo(data.state, data.config, m.id);
+                        const bDef = resolveBuddyAvatarForChild(m.avatar, m.id);
+                        const bState = normalizeBuddyState(data.buddies?.[m.id], bDef);
+                        const bRank = computeBondRank(bState.xp);
+                        const bLive = computeLiveBuddyStats(bState);
                         return (
                           <div
                             className={`child-card child-theme-${m.themeColor ?? "sunset"}`}
                             key={m.id}
                           >
                             <div className="child-top">
-                              <span className="child-avatar">{m.avatar}</span>
+                              <AvatarBadge
+                                avatar={m.avatar}
+                                name={m.name}
+                                size="lg"
+                                className="child-avatar"
+                              />
                               <div className="flex-1">
                                 <strong>{m.name}</strong>
                                 <p>
@@ -1499,6 +1932,19 @@ export function Dashboard({
                                   }{" "}
                                   chores completed this week
                                 </p>
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                                  <span className="buddy-parent-pill">
+                                    {bRank.badge} Lv {bRank.level} · ⭐ {bState.stars}
+                                  </span>
+                                  {bState.streakDays > 0 && (
+                                    <span className="buddy-parent-pill">
+                                      🔥 {bState.streakDays}d
+                                    </span>
+                                  )}
+                                  <span className="buddy-parent-pill">
+                                    {bLive.vitalityState === "sleepy" ? "😴 Sleepy" : "💖 Happy"}
+                                  </span>
+                                </div>
                               </div>
                               <Button
                                 variant="ghost"
@@ -1732,7 +2178,12 @@ export function Dashboard({
                         key={m.id}
                       >
                         <div className="flex items-center gap-3">
-                          <span className="child-avatar">{m.avatar}</span>
+                          <AvatarBadge
+                            avatar={m.avatar}
+                            name={m.name}
+                            size="lg"
+                            className="child-avatar"
+                          />
                           <div>
                             <h2>{m.name}’s payday summary</h2>
                             <p className="m-0 text-xs text-muted-foreground">
@@ -1928,7 +2379,12 @@ export function Dashboard({
                     key={m.id}
                   >
                     <div className="flex items-start justify-between">
-                      <span className="child-avatar">{m.avatar}</span>
+                      <AvatarBadge
+                        avatar={m.avatar}
+                        name={m.name}
+                        size="lg"
+                        className="child-avatar"
+                      />
                       {!isChild && m.isManaged && (
                         <Button
                           variant="ghost"
@@ -2101,7 +2557,9 @@ export function Dashboard({
       >
         <DialogContent
           className={
-            modal === "budget_split" ? "family-dialog family-dialog-wide" : "family-dialog"
+            modal === "budget_split" || modal === "invite" || (modal === "settings" && isChild)
+              ? "family-dialog family-dialog-wide"
+              : "family-dialog"
           }
         >
           <DialogHeader>
@@ -2644,7 +3102,7 @@ export function Dashboard({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <span className="text-2xl">{c.avatar}</span>
+                          <AvatarBadge avatar={c.avatar} name={c.name} size="md" />
                           <div>
                             <strong className="text-base">{c.name}’s weekly budget</strong>
                             <small className="block text-xs text-muted-foreground">
@@ -3014,17 +3472,50 @@ export function Dashboard({
                     No photo attached. Check in with {member(selected.childId)?.name}.
                   </p>
                 )}
-                <div className="flex gap-2">
+                <div className="buddy-review-bonus-box">
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                    <span>
+                      ⭐ Buddy reward on approval: +{careStarsForChore(selected)} Care Stars
+                    </span>
+                    <span className="text-amber-700">
+                      Bonus Treat adds +{PARENT_BONUS_TREAT_STARS}⭐ & fav snack!
+                    </span>
+                  </div>
+                  <Input
+                    value={reviewBonusNote}
+                    onChange={(e) => setReviewBonusNote(e.target.value)}
+                    placeholder="Optional cheer message for their buddy (e.g. Super sparkly job!)"
+                    maxLength={120}
+                    className="mt-2"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" onClick={() => setModal("reject")}>
                     Not quite
                   </Button>
                   <Button
                     type="button"
+                    variant="outline"
                     disabled={busy}
                     onClick={() => act("approve", { id: selected.id })}
                   >
                     <Check />
                     Approve chore
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    className="buddy-btn-chest"
+                    onClick={() =>
+                      act("approve", {
+                        id: selected.id,
+                        bonusTreat: true,
+                        bonusNote: reviewBonusNote,
+                      })
+                    }
+                  >
+                    <Sparkles size={15} />
+                    Approve + Bonus Treat (+{PARENT_BONUS_TREAT_STARS}⭐)
                   </Button>
                 </div>
               </>
@@ -3325,19 +3816,12 @@ export function Dashboard({
                       />
                     </label>
                     <div>
-                      <span className="field-label">Choose avatar</span>
-                      <div className="avatar-row">
-                        {childAvatars.map((av) => (
-                          <button
-                            key={av}
-                            type="button"
-                            className={`avatar-pick ${newChildAvatar === av ? "active" : ""}`}
-                            onClick={() => setNewChildAvatar(av)}
-                          >
-                            {av}
-                          </button>
-                        ))}
-                      </div>
+                      <span className="field-label">Choose their ChorePot Buddy (50 animals!)</span>
+                      <ChildAvatarPicker
+                        value={newChildAvatar}
+                        compact
+                        onChange={(val) => setNewChildAvatar(val)}
+                      />
                     </div>
                     <div>
                       <span className="field-label">Favourite colour theme</span>
@@ -3508,14 +3992,25 @@ export function Dashboard({
                   Your name
                   <Input name="name" defaultValue={profile?.name} required />
                 </label>
-                <label>
-                  Choose your avatar
-                  <select name="avatar" defaultValue={profile?.avatar}>
-                    {["👩🏻", "👨🏻", "🧑🏼‍🚀", "👩🏻‍🎨", "🦊", "🐼", "🌱", "🐸"].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
+                {isChild ? (
+                  <div>
+                    <span className="field-label">Choose your ChorePot Buddy (50 animals!)</span>
+                    <ChildAvatarPicker
+                      value={settingsAvatar}
+                      compact
+                      onChange={(val) => setSettingsAvatar(val)}
+                    />
+                  </div>
+                ) : (
+                  <label>
+                    Choose your avatar
+                    <select name="avatar" defaultValue={profile?.avatar}>
+                      {["👩🏻", "👨🏻", "👩🏽", "👨🏽", "👩🏾", "👨🏾", "🌱", "🦊"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="checkbox-label">
                   <input name="celebrations" type="checkbox" defaultChecked={celebrationsEnabled} />
                   Celebrate little wins
@@ -3597,7 +4092,7 @@ export function Dashboard({
       </Dialog>
 
       <nav className="apk-bottom-dock" aria-label="App navigation">
-        {navigation.map((n) => (
+        {visibleNavigation.map((n) => (
           <button
             key={n.name}
             type="button"
@@ -3611,6 +4106,9 @@ export function Dashboard({
             <span>{n.short}</span>
             {n.name === "Chores" && pending.length > 0 && (
               <span className="apk-dock-badge">{pending.length}</span>
+            )}
+            {n.name === "My Buddy" && activeBuddyHasAlert && (
+              <span className="apk-dock-badge">★</span>
             )}
           </button>
         ))}

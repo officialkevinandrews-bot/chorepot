@@ -1,0 +1,1516 @@
+import {
+  CHILD_AVATARS,
+  getChildAvatarByKey,
+  resolveBuddyAvatarForChild,
+  type ChildAvatarDef,
+} from "./avatars";
+import {
+  currentWeekKey,
+  isChoreScheduledOnDay,
+  resolveChoreCategory,
+  resolveChorePriority,
+  today,
+  type Chore,
+  type ChoreCategory,
+  type ChorePriority,
+  type Member,
+} from "./model";
+
+export type BuddyPropSlot = "floor" | "left" | "right" | "wall";
+
+export type BuddyHabitatDef = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+  badgeEmoji: string;
+  accentColor: string;
+  isDarkScene?: boolean;
+};
+
+export type BuddyPropDef = {
+  id: string;
+  name: string;
+  slot: BuddyPropSlot;
+  price: number;
+  imageUrl: string;
+  description: string;
+};
+
+export type BuddySnackDef = {
+  id: string;
+  name: string;
+  price: number;
+  imageUrl: string;
+  energyBoost: number;
+  moodBoost: number;
+  description: string;
+};
+
+export type BuddyToyDef = {
+  id: string;
+  name: string;
+  price: number;
+  imageUrl: string;
+  kind: "play" | "wash" | "music";
+  moodBoost: number;
+  sparkleBoost: number;
+  energyDelta: number;
+  description: string;
+};
+
+export type BuddyAuraId =
+  "none" | "hearts" | "sparkles" | "bubbles" | "fireflies" | "rainbow" | "music";
+
+export type BuddyAuraDef = {
+  id: BuddyAuraId;
+  name: string;
+  price: number;
+  emoji: string;
+  description: string;
+};
+
+export type BuddyTrickId = "hop" | "spin" | "dance" | "superhero" | "cosy_nap" | "confetti_pop";
+
+export type BuddyTrickDef = {
+  id: BuddyTrickId;
+  name: string;
+  price: number;
+  emoji: string;
+  description: string;
+  speech: string;
+};
+
+export const BUDDY_HABITATS: BuddyHabitatDef[] = [
+  {
+    id: "sunny-meadow",
+    name: "Sunny Meadow",
+    description: "Warm woodland clearing with wildflowers and golden sunbeams",
+    price: 0,
+    imageUrl: "/buddy/habitats/sunny-meadow.webp",
+    badgeEmoji: "🌿",
+    accentColor: "#65a30d",
+  },
+  {
+    id: "coral-reef",
+    name: "Coral Reef Lagoon",
+    description: "Shimmering turquoise seabed framed by pastel coral",
+    price: 0,
+    imageUrl: "/buddy/habitats/coral-reef.webp",
+    badgeEmoji: "🌊",
+    accentColor: "#0891b2",
+  },
+  {
+    id: "savannah-grove",
+    name: "Savannah Grove",
+    description: "Sunlit golden clearing with tropical palms and distant waterfall",
+    price: 0,
+    imageUrl: "/buddy/habitats/savannah-grove.webp",
+    badgeEmoji: "🌴",
+    accentColor: "#d97706",
+  },
+  {
+    id: "sky-garden",
+    name: "Botanical Sky Garden",
+    description: "Cosy wooden terrace surrounded by giant daisies and lavender",
+    price: 0,
+    imageUrl: "/buddy/habitats/sky-garden.webp",
+    badgeEmoji: "🌻",
+    accentColor: "#0284c7",
+  },
+  {
+    id: "cosy-bedroom",
+    name: "Cosy Bedroom Den",
+    description: "Warm honey-wood playroom with fairy lights and sunlit window",
+    price: 0,
+    imageUrl: "/buddy/habitats/cosy-bedroom.webp",
+    badgeEmoji: "🏡",
+    accentColor: "#ea580c",
+  },
+  {
+    id: "treehouse-loft",
+    name: "Magical Treehouse",
+    description: "Sunlit wooden treehouse balcony high in the emerald canopy",
+    price: 60,
+    imageUrl: "/buddy/habitats/treehouse-loft.webp",
+    badgeEmoji: "🌳",
+    accentColor: "#15803d",
+  },
+  {
+    id: "cloud-castle",
+    name: "Rainbow Cloud Castle",
+    description: "Fluffy sunlit cloud terrace beneath a pastel rainbow",
+    price: 90,
+    imageUrl: "/buddy/habitats/cloud-castle.webp",
+    badgeEmoji: "🌈",
+    accentColor: "#9333ea",
+  },
+  {
+    id: "space-observatory",
+    name: "Starlight Observatory",
+    description: "Golden dome looking out over a smiling moon and Saturn",
+    price: 120,
+    imageUrl: "/buddy/habitats/space-observatory.webp",
+    badgeEmoji: "🪐",
+    accentColor: "#4f46e5",
+    isDarkScene: true,
+  },
+];
+
+export const BUDDY_PROPS: BuddyPropDef[] = [
+  // Floor rugs
+  {
+    id: "rug-rainbow",
+    name: "Rainbow Woven Rug",
+    slot: "floor",
+    price: 25,
+    imageUrl: "/buddy/items/rug-rainbow.webp",
+    description: "Cheerful pastel woven mat to brighten the floor",
+  },
+  {
+    id: "rug-starry",
+    name: "Starry Plush Rug",
+    slot: "floor",
+    price: 35,
+    imageUrl: "/buddy/items/rug-starry.webp",
+    description: "Soft periwinkle rug sprinkled with gold stars",
+  },
+  {
+    id: "rug-moss-daisy",
+    name: "Daisy Moss Mat",
+    slot: "floor",
+    price: 30,
+    imageUrl: "/buddy/items/rug-moss-daisy.webp",
+    description: "Springy meadow moss dotted with tiny white daisies",
+  },
+  {
+    id: "rug-terracotta",
+    name: "Cosy Scalloped Rug",
+    slot: "floor",
+    price: 30,
+    imageUrl: "/buddy/items/rug-terracotta.webp",
+    description: "Warm peach scalloped rug for cosy paws",
+  },
+
+  // Left props
+  {
+    id: "prop-mushroom-lamp",
+    name: "Mushroom Glow Lamp",
+    slot: "left",
+    price: 35,
+    imageUrl: "/buddy/items/prop-mushroom-lamp.webp",
+    description: "Polka-dot woodland lamp with a warm golden glow",
+  },
+  {
+    id: "prop-monstera-plant",
+    name: "Sunburst Pot Plant",
+    slot: "left",
+    price: 30,
+    imageUrl: "/buddy/items/prop-monstera-plant.webp",
+    description: "Lush leafy monstera in a cosy terracotta pot",
+  },
+  {
+    id: "prop-storybook-shelf",
+    name: "Storybook Shelf",
+    slot: "left",
+    price: 45,
+    imageUrl: "/buddy/items/prop-storybook-shelf.webp",
+    description: "Wooden bookcase packed with colourful adventure tales",
+  },
+  {
+    id: "prop-crystal-terrarium",
+    name: "Crystal Terrarium",
+    slot: "left",
+    price: 55,
+    imageUrl: "/buddy/items/prop-crystal-terrarium.webp",
+    description: "Glass globe garden with tiny glowing crystals",
+  },
+
+  // Right props
+  {
+    id: "prop-coral-beanbag",
+    name: "Snuggly Beanbag",
+    slot: "right",
+    price: 40,
+    imageUrl: "/buddy/items/prop-coral-beanbag.webp",
+    description: "Plump coral-orange beanbag for post-chore chilling",
+  },
+  {
+    id: "prop-plush-bed",
+    name: "Starry Cushion Bed",
+    slot: "right",
+    price: 45,
+    imageUrl: "/buddy/items/prop-plush-bed.webp",
+    description: "Mint-and-cream quilted pet bed with a star pillow",
+  },
+  {
+    id: "prop-treasure-chest",
+    name: "Star Treasure Chest",
+    slot: "right",
+    price: 55,
+    imageUrl: "/buddy/items/prop-treasure-chest.webp",
+    description: "Golden-trimmed chest for keeping shiny Care Stars",
+  },
+  {
+    id: "prop-star-telescope",
+    name: "Explorer Telescope",
+    slot: "right",
+    price: 60,
+    imageUrl: "/buddy/items/prop-star-telescope.webp",
+    description: "Brass-and-teal telescope for stargazing nights",
+  },
+
+  // Wall / Sky decor
+  {
+    id: "wall-fairy-bunting",
+    name: "Star Fairy Bunting",
+    slot: "wall",
+    price: 35,
+    imageUrl: "/buddy/items/wall-fairy-bunting.webp",
+    description: "Twinkling gold stars and pastel party flags",
+  },
+  {
+    id: "wall-rainbow-mobile",
+    name: "Cloud Rainbow Mobile",
+    slot: "wall",
+    price: 40,
+    imageUrl: "/buddy/items/wall-rainbow-mobile.webp",
+    description: "Smiling cloud wind-chime with dangling golden stars",
+  },
+  {
+    id: "wall-star-plaque",
+    name: "Chore Hero Plaque",
+    slot: "wall",
+    price: 50,
+    imageUrl: "/buddy/items/wall-star-plaque.webp",
+    description: "Framed golden star award ribbon for super helpers",
+  },
+  {
+    id: "wall-paper-lanterns",
+    name: "Pastel Lantern Garland",
+    slot: "wall",
+    price: 45,
+    imageUrl: "/buddy/items/wall-paper-lanterns.webp",
+    description: "Four glowing pastel paper lanterns on a cosy cord",
+  },
+];
+
+export const BUDDY_SNACKS: BuddySnackDef[] = [
+  {
+    id: "snack-berry-cupcake",
+    name: "Honey Berry Cupcake",
+    price: 8,
+    imageUrl: "/buddy/items/snack-berry-cupcake.webp",
+    energyBoost: 18,
+    moodBoost: 14,
+    description: "Sweet frosted cupcake topped with a juicy strawberry",
+  },
+  {
+    id: "snack-carrot-cookie",
+    name: "Crunchy Carrot Cookie",
+    price: 6,
+    imageUrl: "/buddy/items/snack-carrot-cookie.webp",
+    energyBoost: 16,
+    moodBoost: 10,
+    description: "Crisp golden biscuit with leafy green icing",
+  },
+  {
+    id: "snack-fish-biscuit",
+    name: "Ocean Fish Biscuit",
+    price: 8,
+    imageUrl: "/buddy/items/snack-fish-biscuit.webp",
+    energyBoost: 18,
+    moodBoost: 12,
+    description: "Crunchy seaside cracker loved by water buddies & kittens",
+  },
+  {
+    id: "snack-star-cookie",
+    name: "Rainbow Star Cookie",
+    price: 10,
+    imageUrl: "/buddy/items/snack-star-cookie.webp",
+    energyBoost: 20,
+    moodBoost: 18,
+    description: "Smiling sprinkle cookie bursting with starlight",
+  },
+  {
+    id: "snack-mango-smoothie",
+    name: "Tropical Smoothie",
+    price: 9,
+    imageUrl: "/buddy/items/snack-mango-smoothie.webp",
+    energyBoost: 22,
+    moodBoost: 12,
+    description: "Refreshing mango-and-berry smoothie with a striped straw",
+  },
+  {
+    id: "snack-golden-apple",
+    name: "Golden Apple",
+    price: 6,
+    imageUrl: "/buddy/items/snack-golden-apple.webp",
+    energyBoost: 16,
+    moodBoost: 10,
+    description: "Crisp shiny orchard apple packed with energy",
+  },
+];
+
+export const BUDDY_TOYS: BuddyToyDef[] = [
+  {
+    id: "toy-bouncy-ball",
+    name: "Rainbow Bouncy Ball",
+    price: 0,
+    imageUrl: "/buddy/items/toy-bouncy-ball.webp",
+    kind: "play",
+    moodBoost: 14,
+    sparkleBoost: 2,
+    energyDelta: -2,
+    description: "Boing! Toss the pastel beach ball for instant giggles",
+  },
+  {
+    id: "toy-sparkle-brush",
+    name: "Sparkly Groom Brush",
+    price: 0,
+    imageUrl: "/buddy/items/toy-sparkle-brush.webp",
+    kind: "wash",
+    moodBoost: 8,
+    sparkleBoost: 22,
+    energyDelta: 0,
+    description: "Brush & bubble-wash to make your buddy gleam",
+  },
+  {
+    id: "toy-bubble-wand",
+    name: "Magic Bubble Wand",
+    price: 30,
+    imageUrl: "/buddy/items/toy-bubble-wand.webp",
+    kind: "wash",
+    moodBoost: 16,
+    sparkleBoost: 26,
+    energyDelta: 0,
+    description: "Iridescent star bubbles for extra sparkle & joy",
+  },
+  {
+    id: "toy-music-box",
+    name: "Starry Music Box",
+    price: 45,
+    imageUrl: "/buddy/items/toy-music-box.webp",
+    kind: "music",
+    moodBoost: 22,
+    sparkleBoost: 8,
+    energyDelta: 4,
+    description: "Plays a magical tune that makes your buddy dance",
+  },
+];
+
+export const BUDDY_AURAS: BuddyAuraDef[] = [
+  { id: "none", name: "Clear Sky", price: 0, emoji: "🌤️", description: "No floating aura" },
+  {
+    id: "hearts",
+    name: "Floating Hearts",
+    price: 25,
+    emoji: "💖",
+    description: "Warm rosy hearts drifting gently upwards",
+  },
+  {
+    id: "sparkles",
+    name: "Golden Sparkles",
+    price: 30,
+    emoji: "✨",
+    description: "Twinkling Care Star glints all around your buddy",
+  },
+  {
+    id: "bubbles",
+    name: "Shimmer Bubbles",
+    price: 30,
+    emoji: "🫧",
+    description: "Iridescent soap bubbles floating through the den",
+  },
+  {
+    id: "fireflies",
+    name: "Cosy Fireflies",
+    price: 40,
+    emoji: "🌟",
+    description: "Warm glowing woodland fireflies dancing softly",
+  },
+  {
+    id: "rainbow",
+    name: "Rainbow Shimmer",
+    price: 55,
+    emoji: "🌈",
+    description: "Pastel prism sparkles floating around your buddy",
+  },
+  {
+    id: "music",
+    name: "Melody Notes",
+    price: 45,
+    emoji: "🎵",
+    description: "Playful floating musical notes",
+  },
+];
+
+export const BUDDY_TRICKS: BuddyTrickDef[] = [
+  {
+    id: "hop",
+    name: "Happy Hop",
+    price: 0,
+    emoji: "🦘",
+    description: "A joyful bouncy leap into the air!",
+    speech: "Boing! Look how high I can jump!",
+  },
+  {
+    id: "spin",
+    name: "Twirl Spin",
+    price: 20,
+    emoji: "🌀",
+    description: "A playful full-circle victory twirl!",
+    speech: "Wheee! Best twirl ever!",
+  },
+  {
+    id: "dance",
+    name: "Wiggle Dance",
+    price: 30,
+    emoji: "💃",
+    description: "A groovy side-to-side chore celebration dance!",
+    speech: "Doing the ChorePot boogie!",
+  },
+  {
+    id: "superhero",
+    name: "Hero Power-Up",
+    price: 40,
+    emoji: "⚡",
+    description: "Golden superhero hover with glowing sparkles!",
+    speech: "Super Helper mode activated!",
+  },
+  {
+    id: "cosy_nap",
+    name: "Cosy Stretch",
+    price: 25,
+    emoji: "🌙",
+    description: "A cute snuggly yawn and comfy stretch!",
+    speech: "Ahhh, so cosy in our den!",
+  },
+  {
+    id: "confetti_pop",
+    name: "Party Pop",
+    price: 50,
+    emoji: "🎉",
+    description: "Burst of rainbow confetti & celebratory bounce!",
+    speech: "Party time — we make an awesome team!",
+  },
+];
+
+export const PLAYDATE_FRIEND_PRICE = 35;
+
+export type BuddyCheer = {
+  id: string;
+  fromMemberId: string;
+  fromName: string;
+  fromAvatar: string;
+  toChildId: string;
+  kind: "sibling_high_five" | "parent_bonus_treat";
+  message: string;
+  stars: number;
+  snackId?: string;
+  createdAt: string;
+};
+
+export type BuddyEvent =
+  | {
+      id: string;
+      kind: "chore_approved";
+      childId: string;
+      choreId: string;
+      choreTitle: string;
+      category: ChoreCategory;
+      priority: ChorePriority;
+      stars: number;
+      bonusStars?: number;
+      bonusNote?: string;
+      snackId?: string;
+      weekKey: string;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: "chore_submitted";
+      childId: string;
+      choreTitle: string;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      kind: "cheer";
+      cheer: BuddyCheer;
+      createdAt: string;
+    };
+
+export type BuddyCelebration = {
+  id: string;
+  title: string;
+  subtitle: string;
+  stars: number;
+  snackId?: string;
+  fromParent?: boolean;
+  createdAt: string;
+};
+
+export type BuddyState = {
+  nickname?: string;
+  stars: number;
+  totalStarsEarned: number;
+  xp: number;
+  mood: number;
+  energy: number;
+  sparkle: number;
+  lastCareAt: string;
+  lastCheckInDate?: string;
+  streakDays: number;
+  streakShieldUsedWeek?: string;
+  dailyChestClaimedDate?: string;
+  lastPaydayPartyWeek?: string;
+  weeklyRibbons: string[];
+  equippedHabitatId: string;
+  unlockedHabitatIds: string[];
+  equippedProps: Partial<Record<BuddyPropSlot, string>>;
+  unlockedPropIds: string[];
+  equippedAuraId: BuddyAuraId;
+  unlockedAuraIds: BuddyAuraId[];
+  unlockedTrickIds: BuddyTrickId[];
+  snackInventory: Record<string, number>;
+  unlockedToyIds: string[];
+  playdateFriendKeys: string[];
+  activeVisitorKey?: string;
+  soundEnabled: boolean;
+  recentCheers: BuddyCheer[];
+  lastCheerSentDateByTarget: Record<string, string>;
+  categoryWinsThisWeek?: {
+    weekKey: string;
+    categories: ChoreCategory[];
+    bonusClaimed?: boolean;
+  };
+  processedEventIds: string[];
+  pendingCelebration?: BuddyCelebration;
+  updatedAt: string;
+};
+
+export type BondRank = {
+  level: number;
+  title: string;
+  badge: string;
+  minXp: number;
+  nextXp: number | null;
+  progressPercent: number;
+};
+
+const BOND_RANKS: Array<{ level: number; title: string; badge: string; minXp: number }> = [
+  { level: 1, title: "New Pal", badge: "🌱", minXp: 0 },
+  { level: 2, title: "Cheerful Chum", badge: "🌼", minXp: 60 },
+  { level: 3, title: "Helpful Buddy", badge: "⭐", minXp: 140 },
+  { level: 4, title: "Cosy Sidekick", badge: "💛", minXp: 250 },
+  { level: 5, title: "Best Buddy", badge: "🧡", minXp: 390 },
+  { level: 6, title: "Tidy Explorer", badge: "🧭", minXp: 560 },
+  { level: 7, title: "Star Catcher", badge: "🌠", minXp: 760 },
+  { level: 8, title: "Super Helper", badge: "🦸", minXp: 1000 },
+  { level: 9, title: "Den Master", badge: "🏡", minXp: 1280 },
+  { level: 10, title: "Chore Champion", badge: "🏆", minXp: 1600 },
+  { level: 12, title: "Golden Guardian", badge: "👑", minXp: 2100 },
+  { level: 15, title: "ChorePot Legend", badge: "🌈", minXp: 2800 },
+];
+
+export function computeBondRank(xp: number): BondRank {
+  const safeXp = Math.max(0, Math.floor(xp));
+  let idx = 0;
+  for (let i = 0; i < BOND_RANKS.length; i++) {
+    if (safeXp >= BOND_RANKS[i]!.minXp) idx = i;
+  }
+  const current = BOND_RANKS[idx]!;
+  const next = BOND_RANKS[idx + 1] ?? null;
+  const progressPercent = next
+    ? Math.min(
+        100,
+        Math.max(0, Math.round(((safeXp - current.minXp) / (next.minXp - current.minXp)) * 100)),
+      )
+    : 100;
+  return {
+    level: current.level,
+    title: current.title,
+    badge: current.badge,
+    minXp: current.minXp,
+    nextXp: next ? next.minXp : null,
+    progressPercent,
+  };
+}
+
+export function localDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function daysBetweenDateKeys(earlier: string, later: string): number {
+  const a = new Date(`${earlier}T12:00:00Z`).getTime();
+  const b = new Date(`${later}T12:00:00Z`).getTime();
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.round((b - a) / (24 * 60 * 60 * 1000));
+}
+
+export function careStarsForPriority(priority?: ChorePriority): number {
+  switch (priority) {
+    case 1:
+      return 10;
+    case 2:
+      return 20;
+    case 3:
+      return 35;
+    case 4:
+      return 50;
+    default:
+      return 20;
+  }
+}
+
+export function careStarsForChore(
+  chore: Pick<Chore, "priority" | "value" | "frequency" | "title">,
+): number {
+  return careStarsForPriority(resolveChorePriority(chore));
+}
+
+export const PARENT_BONUS_TREAT_STARS = 15;
+export const DAILY_CHECK_IN_STARS = 5;
+export const DAILY_CHEST_STARS = 20;
+export const PAYDAY_PARTY_STARS = 25;
+export const BALANCED_WEEK_BONUS_STARS = 30;
+export const SIBLING_CHEER_RECEIVER_STARS = 5;
+export const SIBLING_CHEER_SENDER_STARS = 3;
+
+export function createDefaultBuddyState(
+  avatarDef: ChildAvatarDef,
+  nowIso = new Date().toISOString(),
+): BuddyState {
+  const freeHabitats = BUDDY_HABITATS.filter((h) => h.price === 0).map((h) => h.id);
+  const starterHabitat = freeHabitats.includes(avatarDef.defaultHabitatId)
+    ? avatarDef.defaultHabitatId
+    : "sunny-meadow";
+  return {
+    stars: 25, // Warm welcome gift so kids can immediately feed a treat or buy their first item!
+    totalStarsEarned: 25,
+    xp: 0,
+    mood: 84,
+    energy: 80,
+    sparkle: 82,
+    lastCareAt: nowIso,
+    streakDays: 0,
+    weeklyRibbons: [],
+    equippedHabitatId: starterHabitat,
+    unlockedHabitatIds: freeHabitats,
+    equippedProps: {},
+    unlockedPropIds: [],
+    equippedAuraId: "none",
+    unlockedAuraIds: ["none"],
+    unlockedTrickIds: ["hop"],
+    snackInventory: {
+      [avatarDef.favoriteSnackId]: 2,
+      "snack-golden-apple": 1,
+    },
+    unlockedToyIds: ["toy-bouncy-ball", "toy-sparkle-brush"],
+    playdateFriendKeys: [],
+    soundEnabled: true,
+    recentCheers: [],
+    lastCheerSentDateByTarget: {},
+    processedEventIds: [],
+    updatedAt: nowIso,
+  };
+}
+
+export function clampStat(n: number, min = 0, max = 100): number {
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+/**
+ * Gentle, cozy Tamagotchi vitality decay:
+ * - Over 24-48 hours of inactivity, bars dip smoothly down to a gentle floor of 28 (never 0, never dies!)
+ * - Returns both the live stats and a cozy mood state ("ecstatic" | "happy" | "cosy" | "sleepy").
+ */
+export function computeLiveBuddyStats(
+  state: BuddyState,
+  now = new Date(),
+): {
+  mood: number;
+  energy: number;
+  sparkle: number;
+  vitalityState: "ecstatic" | "happy" | "cosy" | "sleepy";
+  hoursSinceCare: number;
+} {
+  const lastMs = new Date(state.lastCareAt || state.updatedAt || now.toISOString()).getTime();
+  const elapsedHours = Number.isNaN(lastMs)
+    ? 0
+    : Math.max(0, (now.getTime() - lastMs) / (1000 * 60 * 60));
+
+  // Very gentle cozy drift (~1.1 pts/hr mood, ~1.4 pts/hr energy, ~0.9 pts/hr sparkle), floored at 28
+  const FLOOR = 28;
+  const decayMood = Math.floor(elapsedHours * 1.1);
+  const decayEnergy = Math.floor(elapsedHours * 1.4);
+  const decaySparkle = Math.floor(elapsedHours * 0.9);
+
+  const mood = clampStat(Math.max(Math.min(state.mood, FLOOR), state.mood - decayMood));
+  const energy = clampStat(Math.max(Math.min(state.energy, FLOOR), state.energy - decayEnergy));
+  const sparkle = clampStat(Math.max(Math.min(state.sparkle, FLOOR), state.sparkle - decaySparkle));
+
+  const avg = (mood + energy + sparkle) / 3;
+  const hour = now.getHours();
+  const isLateNight = hour >= 21 || hour < 6;
+
+  let vitalityState: "ecstatic" | "happy" | "cosy" | "sleepy" = "happy";
+  if (avg >= 85) vitalityState = "ecstatic";
+  else if (avg >= 60) vitalityState = "happy";
+  else if (avg >= 42 && !isLateNight) vitalityState = "cosy";
+  else vitalityState = "sleepy";
+
+  if (isLateNight && avg < 75) {
+    vitalityState = "sleepy";
+  }
+
+  return { mood, energy, sparkle, vitalityState, hoursSinceCare: elapsedHours };
+}
+
+export type TimeOfDay = "morning" | "day" | "evening" | "night";
+
+export function getTimeOfDay(now = new Date()): TimeOfDay {
+  const h = now.getHours();
+  if (h >= 6 && h < 11) return "morning";
+  if (h >= 11 && h < 17) return "day";
+  if (h >= 17 && h < 20) return "evening";
+  return "night";
+}
+
+function capRecentIds(ids: string[], limit = 120): string[] {
+  return ids.length > limit ? ids.slice(ids.length - limit) : ids;
+}
+
+/**
+ * Deterministically applies any unapplied household BuddyEvents (parent approvals, bonus treats,
+ * sibling cheers) onto a child's BuddyState without double-counting.
+ */
+export function applyBuddyEvents(
+  baseState: BuddyState,
+  events: BuddyEvent[],
+  childId: string,
+): BuddyState {
+  const seen = new Set(baseState.processedEventIds ?? []);
+  const relevant = events
+    .filter((ev) => {
+      if (seen.has(ev.id)) return false;
+      if (ev.kind === "cheer") return ev.cheer.toChildId === childId;
+      return ev.childId === childId;
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  if (relevant.length === 0) return baseState;
+
+  const next: BuddyState = {
+    ...baseState,
+    snackInventory: { ...baseState.snackInventory },
+    recentCheers: [...(baseState.recentCheers ?? [])],
+    processedEventIds: [...(baseState.processedEventIds ?? [])],
+  };
+
+  for (const ev of relevant) {
+    seen.add(ev.id);
+    next.processedEventIds.push(ev.id);
+
+    if (ev.kind === "chore_submitted") {
+      next.mood = clampStat(next.mood + 4);
+      next.energy = clampStat(next.energy + 2);
+      next.lastCareAt = ev.createdAt;
+    } else if (ev.kind === "chore_approved") {
+      const totalAward = ev.stars + (ev.bonusStars ?? 0);
+      next.stars += totalAward;
+      next.totalStarsEarned += totalAward;
+      next.xp += Math.round(totalAward * 0.9);
+      next.lastCareAt = ev.createdAt;
+
+      // Category synergy!
+      if (ev.category === "self_care") {
+        next.sparkle = clampStat(next.sparkle + 18);
+        next.mood = clampStat(next.mood + 10);
+      } else if (ev.category === "house_care") {
+        next.sparkle = clampStat(next.sparkle + 14);
+        next.mood = clampStat(next.mood + 14);
+      } else if (ev.category === "eco_pets_outdoors") {
+        next.energy = clampStat(next.energy + 20);
+        next.mood = clampStat(next.mood + 10);
+      } else {
+        next.mood = clampStat(next.mood + 16);
+        next.xp += 12;
+      }
+
+      if (ev.snackId) {
+        next.snackInventory[ev.snackId] = (next.snackInventory[ev.snackId] ?? 0) + 1;
+      }
+
+      // Track Balanced Buddy weekly category bonus (3+ unique categories in one week)
+      const existingWeek =
+        next.categoryWinsThisWeek?.weekKey === ev.weekKey
+          ? next.categoryWinsThisWeek
+          : { weekKey: ev.weekKey, categories: [], bonusClaimed: false };
+      const cats = Array.from(new Set([...existingWeek.categories, ev.category]));
+      let bonusClaimed = Boolean(existingWeek.bonusClaimed);
+      let balancedMsg = "";
+      if (!bonusClaimed && cats.length >= 3) {
+        bonusClaimed = true;
+        next.stars += BALANCED_WEEK_BONUS_STARS;
+        next.totalStarsEarned += BALANCED_WEEK_BONUS_STARS;
+        next.xp += 25;
+        balancedMsg = ` + ${BALANCED_WEEK_BONUS_STARS}⭐ Balanced Buddy bonus!`;
+      }
+      next.categoryWinsThisWeek = {
+        weekKey: ev.weekKey,
+        categories: cats,
+        bonusClaimed,
+      };
+
+      const subtitle = ev.bonusStars
+        ? `${ev.bonusNote ? `“${ev.bonusNote}” · ` : ""}Parent bonus treat +${ev.bonusStars}⭐ & a snack!${balancedMsg}`
+        : `Chore approved! +${ev.stars} Care Stars & Bond XP!${balancedMsg}`;
+
+      next.pendingCelebration = {
+        id: ev.id,
+        title: ev.choreTitle,
+        subtitle,
+        stars: totalAward + (balancedMsg ? BALANCED_WEEK_BONUS_STARS : 0),
+        ...(ev.snackId ? { snackId: ev.snackId } : {}),
+        fromParent: Boolean(ev.bonusStars),
+        createdAt: ev.createdAt,
+      };
+    } else if (ev.kind === "cheer") {
+      const ch = ev.cheer;
+      next.stars += ch.stars;
+      next.totalStarsEarned += ch.stars;
+      next.mood = clampStat(next.mood + 12);
+      next.xp += 8;
+      next.lastCareAt = ev.createdAt;
+      if (ch.snackId) {
+        next.snackInventory[ch.snackId] = (next.snackInventory[ch.snackId] ?? 0) + 1;
+      }
+      next.recentCheers = [ch, ...next.recentCheers].slice(0, 12);
+      next.pendingCelebration = {
+        id: ev.id,
+        title: `${ch.fromName} sent a cheer!`,
+        subtitle: `“${ch.message}” (+${ch.stars}⭐)`,
+        stars: ch.stars,
+        ...(ch.snackId ? { snackId: ch.snackId } : {}),
+        fromParent: ch.kind === "parent_bonus_treat",
+        createdAt: ev.createdAt,
+      };
+    }
+  }
+
+  next.processedEventIds = capRecentIds(next.processedEventIds);
+  return next;
+}
+
+export function normalizeBuddyState(
+  raw: Partial<BuddyState> | undefined | null,
+  avatarDef: ChildAvatarDef,
+  nowIso = new Date().toISOString(),
+): BuddyState {
+  const def = createDefaultBuddyState(avatarDef, nowIso);
+  if (!raw) return def;
+  const freeHabitats = BUDDY_HABITATS.filter((h) => h.price === 0).map((h) => h.id);
+  const unlockedHabitatIds = Array.from(
+    new Set([
+      ...freeHabitats,
+      ...(Array.isArray(raw.unlockedHabitatIds) ? raw.unlockedHabitatIds : []),
+    ]),
+  );
+  const equippedHabitatId =
+    raw.equippedHabitatId && unlockedHabitatIds.includes(raw.equippedHabitatId)
+      ? raw.equippedHabitatId
+      : def.equippedHabitatId;
+
+  return {
+    ...def,
+    ...raw,
+    stars:
+      typeof raw.stars === "number" && Number.isFinite(raw.stars)
+        ? Math.max(0, Math.round(raw.stars))
+        : def.stars,
+    totalStarsEarned:
+      typeof raw.totalStarsEarned === "number" && Number.isFinite(raw.totalStarsEarned)
+        ? Math.max(0, Math.round(raw.totalStarsEarned))
+        : def.totalStarsEarned,
+    xp:
+      typeof raw.xp === "number" && Number.isFinite(raw.xp)
+        ? Math.max(0, Math.round(raw.xp))
+        : def.xp,
+    mood: typeof raw.mood === "number" ? clampStat(raw.mood) : def.mood,
+    energy: typeof raw.energy === "number" ? clampStat(raw.energy) : def.energy,
+    sparkle: typeof raw.sparkle === "number" ? clampStat(raw.sparkle) : def.sparkle,
+    streakDays: typeof raw.streakDays === "number" ? Math.max(0, Math.round(raw.streakDays)) : 0,
+    weeklyRibbons: Array.isArray(raw.weeklyRibbons) ? raw.weeklyRibbons : [],
+    equippedHabitatId,
+    unlockedHabitatIds,
+    equippedProps:
+      raw.equippedProps && typeof raw.equippedProps === "object" ? { ...raw.equippedProps } : {},
+    unlockedPropIds: Array.isArray(raw.unlockedPropIds) ? raw.unlockedPropIds : [],
+    equippedAuraId: raw.equippedAuraId ?? "none",
+    unlockedAuraIds: Array.from(
+      new Set(["none", ...(Array.isArray(raw.unlockedAuraIds) ? raw.unlockedAuraIds : [])]),
+    ) as BuddyAuraId[],
+    unlockedTrickIds: Array.from(
+      new Set(["hop", ...(Array.isArray(raw.unlockedTrickIds) ? raw.unlockedTrickIds : [])]),
+    ) as BuddyTrickId[],
+    snackInventory:
+      raw.snackInventory && typeof raw.snackInventory === "object"
+        ? { ...raw.snackInventory }
+        : def.snackInventory,
+    unlockedToyIds: Array.from(
+      new Set([
+        "toy-bouncy-ball",
+        "toy-sparkle-brush",
+        ...(Array.isArray(raw.unlockedToyIds) ? raw.unlockedToyIds : []),
+      ]),
+    ),
+    playdateFriendKeys: Array.isArray(raw.playdateFriendKeys) ? raw.playdateFriendKeys : [],
+    soundEnabled: typeof raw.soundEnabled === "boolean" ? raw.soundEnabled : true,
+    recentCheers: Array.isArray(raw.recentCheers) ? raw.recentCheers : [],
+    lastCheerSentDateByTarget:
+      raw.lastCheerSentDateByTarget && typeof raw.lastCheerSentDateByTarget === "object"
+        ? { ...raw.lastCheerSentDateByTarget }
+        : {},
+    processedEventIds: Array.isArray(raw.processedEventIds) ? raw.processedEventIds : [],
+    lastCareAt: raw.lastCareAt ?? raw.updatedAt ?? nowIso,
+    updatedAt: raw.updatedAt ?? nowIso,
+  };
+}
+
+/**
+ * Pure state-transition helpers for every Buddy interaction.
+ */
+export function applyDailyCheckIn(
+  state: BuddyState,
+  now = new Date(),
+): {
+  next: BuddyState;
+  awardedStars: number;
+  usedStreakShield: boolean;
+  alreadyCheckedIn: boolean;
+} {
+  const todayStr = localDateKey(now);
+  const nowIso = now.toISOString();
+  if (state.lastCheckInDate === todayStr) {
+    return { next: state, awardedStars: 0, usedStreakShield: false, alreadyCheckedIn: true };
+  }
+
+  const live = computeLiveBuddyStats(state, now);
+  const weekKey = currentWeekKey(now);
+  let nextStreak = 1;
+  let usedStreakShield = false;
+  let streakShieldUsedWeek = state.streakShieldUsedWeek;
+
+  if (state.lastCheckInDate) {
+    const gap = daysBetweenDateKeys(state.lastCheckInDate, todayStr);
+    if (gap === 1) {
+      nextStreak = state.streakDays + 1;
+    } else if (gap === 2 && state.streakShieldUsedWeek !== weekKey && state.streakDays > 0) {
+      // Forgiving 1-day Streak Shield per week!
+      nextStreak = state.streakDays + 1;
+      usedStreakShield = true;
+      streakShieldUsedWeek = weekKey;
+    }
+  }
+
+  const streakBonus = nextStreak >= 7 ? 5 : nextStreak >= 3 ? 2 : 0;
+  const awardedStars = DAILY_CHECK_IN_STARS + streakBonus;
+
+  return {
+    next: {
+      ...state,
+      stars: state.stars + awardedStars,
+      totalStarsEarned: state.totalStarsEarned + awardedStars,
+      xp: state.xp + 10,
+      mood: clampStat(live.mood + 14),
+      energy: clampStat(live.energy + 10),
+      sparkle: clampStat(live.sparkle + 6),
+      lastCareAt: nowIso,
+      lastCheckInDate: todayStr,
+      streakDays: nextStreak,
+      ...(streakShieldUsedWeek ? { streakShieldUsedWeek } : {}),
+      updatedAt: nowIso,
+    },
+    awardedStars,
+    usedStreakShield,
+    alreadyCheckedIn: false,
+  };
+}
+
+export function applyPetBuddy(state: BuddyState, now = new Date()): BuddyState {
+  const live = computeLiveBuddyStats(state, now);
+  const nowIso = now.toISOString();
+  return {
+    ...state,
+    mood: clampStat(live.mood + 9),
+    energy: live.energy,
+    sparkle: clampStat(live.sparkle + 2),
+    xp: state.xp + 2,
+    lastCareAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export function applyFeedSnack(
+  state: BuddyState,
+  snackId: string,
+  avatarDef: ChildAvatarDef,
+  now = new Date(),
+): { next: BuddyState; isFavorite: boolean } {
+  const count = state.snackInventory[snackId] ?? 0;
+  if (count <= 0) {
+    throw new Error("No more of that snack left — grab one in the Star Shop!");
+  }
+  const snack = BUDDY_SNACKS.find((s) => s.id === snackId);
+  if (!snack) throw new Error("Snack not found");
+
+  const live = computeLiveBuddyStats(state, now);
+  const nowIso = now.toISOString();
+  const isFavorite = avatarDef.favoriteSnackId === snackId;
+  const nextInventory = { ...state.snackInventory, [snackId]: count - 1 };
+  if (nextInventory[snackId]! <= 0) delete nextInventory[snackId];
+
+  return {
+    isFavorite,
+    next: {
+      ...state,
+      snackInventory: nextInventory,
+      energy: clampStat(live.energy + snack.energyBoost + (isFavorite ? 8 : 0)),
+      mood: clampStat(live.mood + snack.moodBoost + (isFavorite ? 10 : 0)),
+      sparkle: live.sparkle,
+      xp: state.xp + (isFavorite ? 12 : 7),
+      lastCareAt: nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function applyUseToy(state: BuddyState, toyId: string, now = new Date()): BuddyState {
+  if (!state.unlockedToyIds.includes(toyId)) {
+    throw new Error("Unlock this toy in the Star Shop first!");
+  }
+  const toy = BUDDY_TOYS.find((t) => t.id === toyId);
+  if (!toy) throw new Error("Toy not found");
+
+  const live = computeLiveBuddyStats(state, now);
+  const nowIso = now.toISOString();
+  return {
+    ...state,
+    mood: clampStat(live.mood + toy.moodBoost),
+    sparkle: clampStat(live.sparkle + toy.sparkleBoost),
+    energy: clampStat(live.energy + toy.energyDelta, 28, 100),
+    xp: state.xp + 5,
+    lastCareAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export function applyPerformTrick(
+  state: BuddyState,
+  trickId: BuddyTrickId,
+  now = new Date(),
+): BuddyState {
+  if (!state.unlockedTrickIds.includes(trickId)) {
+    throw new Error("Unlock this trick in the Star Shop first!");
+  }
+  const live = computeLiveBuddyStats(state, now);
+  const nowIso = now.toISOString();
+  return {
+    ...state,
+    mood: clampStat(live.mood + 8),
+    energy: live.energy,
+    sparkle: clampStat(live.sparkle + 4),
+    xp: state.xp + 3,
+    lastCareAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export function getDailyChestProgress(
+  childChores: Chore[],
+  state: BuddyState,
+  now = new Date(),
+): {
+  doneTodayCount: number;
+  targetCount: number;
+  readyToClaim: boolean;
+  claimedToday: boolean;
+} {
+  const dayIdx = today();
+  const todayStr = localDateKey(now);
+  const todays = childChores.filter((c) => isChoreScheduledOnDay(c, dayIdx));
+  const doneTodayCount = todays.filter(
+    (c) =>
+      c.status === "approved" || c.status === "pending" || (c.completedDays ?? []).includes(dayIdx),
+  ).length;
+  const targetCount = todays.length === 0 ? 1 : Math.min(2, todays.length);
+  const claimedToday = state.dailyChestClaimedDate === todayStr;
+  const allDone = todays.length > 0 && doneTodayCount >= todays.length;
+  const readyToClaim = !claimedToday && (allDone || doneTodayCount >= targetCount);
+  return { doneTodayCount, targetCount, readyToClaim, claimedToday };
+}
+
+export function applyClaimDailyChest(
+  state: BuddyState,
+  childChores: Chore[],
+  avatarDef: ChildAvatarDef,
+  now = new Date(),
+): { next: BuddyState; stars: number; bonusSnackId: string } {
+  const progress = getDailyChestProgress(childChores, state, now);
+  if (progress.claimedToday) throw new Error("Today's Chore Chest is already opened!");
+  if (!progress.readyToClaim) {
+    throw new Error(`Finish ${progress.targetCount} chore(s) today to unlock your Chore Chest!`);
+  }
+
+  const todayStr = localDateKey(now);
+  const nowIso = now.toISOString();
+  const live = computeLiveBuddyStats(state, now);
+  const bonusSnackId = avatarDef.favoriteSnackId;
+  return {
+    stars: DAILY_CHEST_STARS,
+    bonusSnackId,
+    next: {
+      ...state,
+      stars: state.stars + DAILY_CHEST_STARS,
+      totalStarsEarned: state.totalStarsEarned + DAILY_CHEST_STARS,
+      xp: state.xp + 20,
+      mood: clampStat(live.mood + 18),
+      energy: clampStat(live.energy + 12),
+      sparkle: clampStat(live.sparkle + 12),
+      snackInventory: {
+        ...state.snackInventory,
+        [bonusSnackId]: (state.snackInventory[bonusSnackId] ?? 0) + 1,
+      },
+      dailyChestClaimedDate: todayStr,
+      lastCareAt: nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function applyClaimPaydayParty(
+  state: BuddyState,
+  now = new Date(),
+): { next: BuddyState; stars: number; weekKey: string } {
+  const weekKey = currentWeekKey(now);
+  if (state.lastPaydayPartyWeek === weekKey) {
+    throw new Error("This week's Payday Party has already been celebrated!");
+  }
+  const nowIso = now.toISOString();
+  const live = computeLiveBuddyStats(state, now);
+  return {
+    stars: PAYDAY_PARTY_STARS,
+    weekKey,
+    next: {
+      ...state,
+      stars: state.stars + PAYDAY_PARTY_STARS,
+      totalStarsEarned: state.totalStarsEarned + PAYDAY_PARTY_STARS,
+      xp: state.xp + 30,
+      mood: clampStat(live.mood + 20),
+      energy: clampStat(live.energy + 15),
+      sparkle: clampStat(live.sparkle + 15),
+      lastPaydayPartyWeek: weekKey,
+      weeklyRibbons: Array.from(new Set([...state.weeklyRibbons, weekKey])),
+      lastCareAt: nowIso,
+      updatedAt: nowIso,
+    },
+  };
+}
+
+export function applyBuyItem(
+  state: BuddyState,
+  category: "habitat" | "prop" | "snack" | "toy" | "aura" | "trick" | "friend",
+  itemId: string,
+  now = new Date(),
+): BuddyState {
+  const nowIso = now.toISOString();
+
+  if (category === "habitat") {
+    const item = BUDDY_HABITATS.find((h) => h.id === itemId);
+    if (!item) throw new Error("Habitat not found");
+    if (state.unlockedHabitatIds.includes(itemId)) {
+      return { ...state, equippedHabitatId: itemId, updatedAt: nowIso };
+    }
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedHabitatIds: [...state.unlockedHabitatIds, itemId],
+      equippedHabitatId: itemId,
+      xp: state.xp + 15,
+      updatedAt: nowIso,
+    };
+  }
+
+  if (category === "prop") {
+    const item = BUDDY_PROPS.find((p) => p.id === itemId);
+    if (!item) throw new Error("Room item not found");
+    if (state.unlockedPropIds.includes(itemId)) {
+      const currentlyEquipped = state.equippedProps[item.slot] === itemId;
+      const nextProps = { ...state.equippedProps };
+      if (currentlyEquipped) delete nextProps[item.slot];
+      else nextProps[item.slot] = itemId;
+      return { ...state, equippedProps: nextProps, updatedAt: nowIso };
+    }
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedPropIds: [...state.unlockedPropIds, itemId],
+      equippedProps: { ...state.equippedProps, [item.slot]: itemId },
+      xp: state.xp + 10,
+      updatedAt: nowIso,
+    };
+  }
+
+  if (category === "snack") {
+    const item = BUDDY_SNACKS.find((s) => s.id === itemId);
+    if (!item) throw new Error("Snack not found");
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      snackInventory: {
+        ...state.snackInventory,
+        [itemId]: (state.snackInventory[itemId] ?? 0) + 1,
+      },
+      updatedAt: nowIso,
+    };
+  }
+
+  if (category === "toy") {
+    const item = BUDDY_TOYS.find((t) => t.id === itemId);
+    if (!item) throw new Error("Toy not found");
+    if (state.unlockedToyIds.includes(itemId)) return state;
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedToyIds: [...state.unlockedToyIds, itemId],
+      xp: state.xp + 12,
+      updatedAt: nowIso,
+    };
+  }
+
+  if (category === "aura") {
+    const item = BUDDY_AURAS.find((a) => a.id === itemId);
+    if (!item) throw new Error("Aura not found");
+    if (state.unlockedAuraIds.includes(item.id)) {
+      return { ...state, equippedAuraId: item.id, updatedAt: nowIso };
+    }
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedAuraIds: [...state.unlockedAuraIds, item.id],
+      equippedAuraId: item.id,
+      xp: state.xp + 10,
+      updatedAt: nowIso,
+    };
+  }
+
+  if (category === "trick") {
+    const item = BUDDY_TRICKS.find((t) => t.id === itemId);
+    if (!item) throw new Error("Trick not found");
+    if (state.unlockedTrickIds.includes(item.id)) return state;
+    if (state.stars < item.price) throw new Error(`Need ${item.price} Care Stars!`);
+    return {
+      ...state,
+      stars: state.stars - item.price,
+      unlockedTrickIds: [...state.unlockedTrickIds, item.id],
+      xp: state.xp + 10,
+      updatedAt: nowIso,
+    };
+  }
+
+  // Playdate Friend (any of the 50 animals)
+  const friendDef = getChildAvatarByKey(itemId);
+  if (!friendDef) throw new Error("Friend avatar not found");
+  if (state.playdateFriendKeys.includes(itemId)) {
+    const next: BuddyState = { ...state, updatedAt: nowIso };
+    if (state.activeVisitorKey === itemId) {
+      delete next.activeVisitorKey;
+    } else {
+      next.activeVisitorKey = itemId;
+    }
+    return next;
+  }
+  if (state.stars < PLAYDATE_FRIEND_PRICE) {
+    throw new Error(`Need ${PLAYDATE_FRIEND_PRICE} Care Stars to invite ${friendDef.name}!`);
+  }
+  return {
+    ...state,
+    stars: state.stars - PLAYDATE_FRIEND_PRICE,
+    playdateFriendKeys: [...state.playdateFriendKeys, itemId],
+    activeVisitorKey: itemId,
+    xp: state.xp + 15,
+    updatedAt: nowIso,
+  };
+}
+
+/**
+ * Generates a warm, genuinely chore-aware speech line tailored to today's chores,
+ * time of day, pending approvals, streaks, and buddy mood!
+ */
+export function buildBuddySpeech({
+  childName,
+  avatarDef,
+  buddy,
+  childChores,
+  now = new Date(),
+}: {
+  childName: string;
+  avatarDef: ChildAvatarDef;
+  buddy: BuddyState;
+  childChores: Chore[];
+  now?: Date;
+}): string {
+  const live = computeLiveBuddyStats(buddy, now);
+  const tod = getTimeOfDay(now);
+  const dayIdx = today();
+  const displayName = buddy.nickname?.trim() || avatarDef.name;
+  const todays = childChores.filter((c) => isChoreScheduledOnDay(c, dayIdx));
+  const remainingToday = todays.filter((c) => c.status === "todo" || c.status === "rejected");
+  const pendingToday = childChores.filter((c) => c.status === "pending");
+  const chest = getDailyChestProgress(childChores, buddy, now);
+
+  if (buddy.pendingCelebration) {
+    return `Woohoo, ${childName}! ${buddy.pendingCelebration.subtitle}`;
+  }
+
+  if (chest.readyToClaim) {
+    return `Yay ${childName}! Today's Chore Chest is ready to crack open for +${DAILY_CHEST_STARS}⭐!`;
+  }
+
+  if (live.vitalityState === "sleepy") {
+    const nextChore = remainingToday[0];
+    if (nextChore) {
+      return `Yawn… ${displayName} missed you! Tick off “${nextChore.title}” (+${careStarsForChore(nextChore)}⭐) to wake up together?`;
+    }
+    return `Yawn… ${displayName} is feeling cosy and sleepy. Give me a quick pet or a yummy snack!`;
+  }
+
+  if (tod === "morning" && buddy.lastCheckInDate !== localDateKey(now)) {
+    return `Good morning, ${childName}! Tap “Say Hi” to start our day and keep our streak glowing!`;
+  }
+
+  if (pendingToday.length > 0 && remainingToday.length === 0) {
+    return `Awesome work! Waiting for Mum or Dad to tick off “${pendingToday[0]!.title}” — fingers crossed!`;
+  }
+
+  if (remainingToday.length === 1) {
+    const last = remainingToday[0]!;
+    return `Just 1 chore left today — “${last.title}” earns +${careStarsForChore(last)}⭐ Care Stars!`;
+  }
+
+  if (remainingToday.length > 1) {
+    const easiest = [...remainingToday].sort(
+      (a, b) => resolveChorePriority(a) - resolveChorePriority(b),
+    )[0]!;
+    return `${remainingToday.length} missions today! Try “${easiest.title}” first for +${careStarsForChore(easiest)}⭐!`;
+  }
+
+  if (todays.length > 0 && remainingToday.length === 0) {
+    return `Every chore done today, ${childName}! You're a total superstar — let's play or decorate our den!`;
+  }
+
+  if (tod === "night") {
+    return `Cosy evening, ${childName}! ${avatarDef.greeting}`;
+  }
+
+  return avatarDef.greeting;
+}
+
+/**
+ * Resolves a display visitor for the Buddy Stage:
+ * either a chosen unlocked Playdate Friend OR a sibling who recently cheered / finished a chore!
+ */
+export function resolveStageVisitor({
+  buddy,
+  siblings,
+  allChores,
+}: {
+  buddy: BuddyState;
+  siblings: Member[];
+  allChores: Chore[];
+}): { avatarDef: ChildAvatarDef; label: string; isSibling: boolean; caption: string } | null {
+  if (buddy.activeVisitorKey) {
+    const friend = getChildAvatarByKey(buddy.activeVisitorKey);
+    if (friend) {
+      return {
+        avatarDef: friend,
+        label: friend.name.split(" ")[0] ?? friend.name,
+        isSibling: false,
+        caption: `${friend.name} is visiting for a playdate!`,
+      };
+    }
+  }
+
+  // Check if a sibling sent a recent cheer today
+  const todayStr = localDateKey();
+  const todaysSiblingCheer = (buddy.recentCheers ?? []).find(
+    (c) => c.kind === "sibling_high_five" && c.createdAt.slice(0, 10) === todayStr,
+  );
+  if (todaysSiblingCheer) {
+    const sib = siblings.find((s) => s.id === todaysSiblingCheer.fromMemberId);
+    if (sib) {
+      return {
+        avatarDef: resolveBuddyAvatarForChild(sib.avatar, sib.id),
+        label: sib.name,
+        isSibling: true,
+        caption: `${sib.name}'s buddy popped in to cheer: “${todaysSiblingCheer.message}”`,
+      };
+    }
+  }
+
+  // Or if a sibling approved/completed a chore today, have them wave briefly!
+  const dayIdx = today();
+  for (const sib of siblings) {
+    const sibWonToday = allChores.some(
+      (c) =>
+        c.childId === sib.id &&
+        (c.status === "approved" || (c.completedDays ?? []).includes(dayIdx)),
+    );
+    if (sibWonToday) {
+      return {
+        avatarDef: resolveBuddyAvatarForChild(sib.avatar, sib.id),
+        label: sib.name,
+        isSibling: true,
+        caption: `${sib.name}'s buddy stopped by to wave after finishing a chore!`,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getBuddyDisplayName(buddy: BuddyState, avatarDef: ChildAvatarDef): string {
+  const custom = buddy.nickname?.trim();
+  return custom ? custom : avatarDef.name;
+}
+
+export function getSnackById(id?: string): BuddySnackDef | undefined {
+  return BUDDY_SNACKS.find((s) => s.id === id);
+}
+
+export function getHabitatById(id?: string): BuddyHabitatDef {
+  return BUDDY_HABITATS.find((h) => h.id === id) ?? BUDDY_HABITATS[0]!;
+}
+
+export function getPropById(id?: string): BuddyPropDef | undefined {
+  return BUDDY_PROPS.find((p) => p.id === id);
+}
+
+export function getRandomPlaydateSuggestions(
+  ownedKeys: string[],
+  mainAvatarKey: string,
+): ChildAvatarDef[] {
+  const owned = new Set([...ownedKeys, mainAvatarKey]);
+  return CHILD_AVATARS.filter((a) => !owned.has(a.key));
+}

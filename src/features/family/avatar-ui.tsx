@@ -1,0 +1,185 @@
+import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import {
+  AVATAR_WORLDS,
+  CHILD_AVATARS,
+  avatarImageUrl,
+  avatarValueForKey,
+  extractAvatarKey,
+  resolveChildAvatarDef,
+  type AvatarWorldId,
+  type ChildAvatarDef,
+} from "./avatars";
+
+/**
+ * Renders either one of the 50 illustrated animal avatars (auto-framed cleanly on the face
+ * for circular/small UI badges, or full-body when `fullBody` is set) OR a legacy emoji avatar.
+ */
+export function AvatarBadge({
+  avatar,
+  name,
+  size = "md",
+  fullBody = false,
+  className = "",
+}: {
+  avatar?: string | null | undefined;
+  name?: string | undefined;
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
+  fullBody?: boolean;
+  className?: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const def = resolveChildAvatarDef(avatar);
+
+  if (def && !imgFailed) {
+    const focusY = def.faceFocusY ?? 18;
+    return (
+      <span
+        className={`cp-avatar-badge cp-avatar-${size} ${fullBody ? "is-full-body" : "is-portrait"} ${className}`.trim()}
+        title={name ?? def.name}
+      >
+        <img
+          src={avatarImageUrl(def.key)}
+          alt={name ? `${name} (${def.name})` : def.name}
+          className="cp-avatar-img"
+          style={fullBody ? undefined : { objectPosition: `50% ${focusY}%` }}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`cp-avatar-badge cp-avatar-${size} is-emoji ${className}`.trim()}
+      aria-hidden={name ? undefined : true}
+      title={name}
+    >
+      {def ? def.fallbackEmoji : avatar || "🌱"}
+    </span>
+  );
+}
+
+/**
+ * Rich, searchable 50-character child avatar picker grouped by habitat world.
+ */
+export function ChildAvatarPicker({
+  value,
+  onChange,
+  compact = false,
+  actionLabel,
+}: {
+  value: string;
+  onChange: (nextValue: string, def: ChildAvatarDef) => void;
+  compact?: boolean;
+  actionLabel?: string;
+}) {
+  const selectedKey = extractAvatarKey(value);
+  const selectedDef = CHILD_AVATARS.find((a) => a.key === selectedKey);
+  const [world, setWorld] = useState<"all" | AvatarWorldId>("all");
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return CHILD_AVATARS.filter((item) => {
+      if (!q && world !== "all" && item.world !== world) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.species.toLowerCase().includes(q) ||
+        item.world.toLowerCase().includes(q)
+      );
+    });
+  }, [world, query]);
+
+  return (
+    <div className={`cp-avatar-picker ${compact ? "is-compact" : ""}`}>
+      {selectedDef && (
+        <div className="cp-avatar-picker-selected">
+          <div className="cp-avatar-picker-preview">
+            <img
+              src={avatarImageUrl(selectedDef.key)}
+              alt={selectedDef.name}
+              className="cp-avatar-picker-preview-img"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {actionLabel ?? "Selected buddy"}
+            </div>
+            <div className="truncate font-bold text-foreground">{selectedDef.name}</div>
+            <div className="text-xs text-muted-foreground">“{selectedDef.greeting}”</div>
+          </div>
+        </div>
+      )}
+
+      <div className="cp-avatar-picker-controls">
+        <div className="cp-avatar-search">
+          <Search size={14} className="cp-avatar-search-icon" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search all 50 buddies (e.g. Bunny, Dragon, Shark)..."
+            aria-label="Search child buddies"
+          />
+        </div>
+
+        <div className="cp-avatar-world-tabs" role="tablist" aria-label="Filter buddies by world">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={world === "all"}
+            className={`cp-world-pill ${world === "all" ? "active" : ""}`}
+            onClick={() => setWorld("all")}
+          >
+            All ({CHILD_AVATARS.length})
+          </button>
+          {AVATAR_WORLDS.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="tab"
+              aria-selected={world === w.id}
+              className={`cp-world-pill ${world === w.id ? "active" : ""}`}
+              onClick={() => setWorld(w.id)}
+            >
+              <span>{w.emoji}</span> {w.shortLabel}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="cp-avatar-grid" role="listbox" aria-label="Choose a child buddy avatar">
+        {filtered.map((item) => {
+          const isSelected = selectedKey === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              className={`cp-avatar-tile ${isSelected ? "active" : ""}`}
+              onClick={() => onChange(avatarValueForKey(item.key), item)}
+              title={`${item.name} — ${item.greeting}`}
+            >
+              <img
+                src={avatarImageUrl(item.key)}
+                alt={item.name}
+                loading="lazy"
+                className="cp-avatar-tile-img"
+              />
+              <span className="cp-avatar-tile-name">{item.name}</span>
+            </button>
+          );
+        })}
+        {filtered.length === 0 && (
+          <div className="col-span-full py-6 text-center text-xs text-muted-foreground">
+            No buddies match “{query}”. Try another animal name!
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -37,6 +37,20 @@ import {
   type PendingInvite,
   type WeeklyBonusWeek,
 } from "./model";
+import { resolveBuddyAvatarForChild } from "./avatars";
+import {
+  PARENT_BONUS_TREAT_STARS,
+  SIBLING_CHEER_RECEIVER_STARS,
+  SIBLING_CHEER_SENDER_STARS,
+  applyBuddyEvents,
+  careStarsForChore,
+  clampStat,
+  localDateKey as buddyLocalDateKey,
+  normalizeBuddyState,
+  type BuddyCheer,
+  type BuddyEvent,
+  type BuddyState,
+} from "./buddy";
 import { notifyHouseholdPush } from "./family.functions";
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -66,6 +80,12 @@ function parsePreferences(raw: Json | null | undefined): MemberPreferences {
   }
   if (obj["householdConfig"] && typeof obj["householdConfig"] === "object") {
     prefs.householdConfig = obj["householdConfig"] as HouseholdConfig;
+  }
+  if (obj["buddyState"] && typeof obj["buddyState"] === "object") {
+    prefs.buddyState = obj["buddyState"] as BuddyState;
+  }
+  if (Array.isArray(obj["sentBuddyCheers"])) {
+    prefs.sentBuddyCheers = obj["sentBuddyCheers"] as BuddyCheer[];
   }
   return prefs;
 }
@@ -183,6 +203,8 @@ function buildNextHouseholdConfig(
     goalOverrides: patch.goalOverrides ?? base.goalOverrides ?? {},
     weeklyBudgets: patch.weeklyBudgets ?? base.weeklyBudgets ?? {},
     weeklyBonusWeeks: patch.weeklyBonusWeeks ?? base.weeklyBonusWeeks ?? {},
+    childBuddies: patch.childBuddies ?? base.childBuddies ?? {},
+    buddyEvents: (patch.buddyEvents ?? base.buddyEvents ?? []).slice(-120),
     updatedAt: nowIso,
   };
   return next;
@@ -358,6 +380,53 @@ export async function loadFamilyFromSupabase(
   const onboardingCompleted =
     latestConfig?.onboardingCompleted ?? (hasAnyChildren || hasAnyContent);
 
+  const mergedChildBuddies: Record<string, BuddyState> = {};
+  for (const pc of parentConfigs) {
+    for (const [cid, b] of Object.entries(pc.childBuddies ?? {})) {
+      const prev = mergedChildBuddies[cid];
+      if (!prev || (b.updatedAt ?? "").localeCompare(prev.updatedAt ?? "") >= 0) {
+        mergedChildBuddies[cid] = b;
+      }
+    }
+  }
+
+  const buddyEventMap = new Map<string, BuddyEvent>();
+  for (const pc of parentConfigs) {
+    for (const ev of pc.buddyEvents ?? []) {
+      buddyEventMap.set(ev.id, ev);
+    }
+  }
+  for (const rm of realMembers) {
+    for (const ch of rm.preferences?.sentBuddyCheers ?? []) {
+      buddyEventMap.set(ch.id, {
+        id: ch.id,
+        kind: "cheer",
+        cheer: ch,
+        createdAt: ch.createdAt,
+      });
+    }
+  }
+  const allBuddyEvents = Array.from(buddyEventMap.values())
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-120);
+
+  const mergedBuddies: Record<string, BuddyState> = {};
+  const nowIsoLoad = new Date().toISOString();
+  for (const m of members) {
+    if (m.role !== "child") continue;
+    const avatarDef = resolveBuddyAvatarForChild(m.avatar, m.id);
+    const ownBuddy = m.preferences?.buddyState;
+    const parentManagedBuddy = mergedChildBuddies[m.id];
+    const baseRaw =
+      ownBuddy && parentManagedBuddy
+        ? (ownBuddy.updatedAt ?? "").localeCompare(parentManagedBuddy.updatedAt ?? "") >= 0
+          ? ownBuddy
+          : parentManagedBuddy
+        : (ownBuddy ?? parentManagedBuddy);
+    const normalized = normalizeBuddyState(baseRaw, avatarDef, nowIsoLoad);
+    mergedBuddies[m.id] = applyBuddyEvents(normalized, allBuddyEvents, m.id);
+  }
+
   const householdConfig: HouseholdConfig = {
     paydayFrequency: latestConfig?.paydayFrequency ?? defaultHouseholdConfig.paydayFrequency,
     paydayDay: latestConfig?.paydayDay ?? defaultHouseholdConfig.paydayDay,
@@ -373,6 +442,8 @@ export async function loadFamilyFromSupabase(
     goalOverrides: mergedGoalOverrides,
     weeklyBudgets: latestConfig?.weeklyBudgets ?? {},
     weeklyBonusWeeks: latestConfig?.weeklyBonusWeeks ?? {},
+    childBuddies: mergedChildBuddies,
+    buddyEvents: allBuddyEvents,
     ...(latestConfig?.updatedAt ? { updatedAt: latestConfig.updatedAt } : {}),
   };
 
@@ -385,6 +456,7 @@ export async function loadFamilyFromSupabase(
     members,
     config: householdConfig,
     preferences: myPreferences,
+    buddies: mergedBuddies,
     state: {
       chores: mergedChores,
       goals: mergedGoals,
@@ -1297,6 +1369,13 @@ export async function executeFamilyAction(
 
     const isCustom = customChores.some((c) => c.id === id);
     const canUseSql = !isCustom && family.role === "child" && chore.childId === family.userId;
+    const submitBuddyEvent: BuddyEvent = {
+      id: `submit-${chore.id}-${Date.now()}`,
+      kind: "chore_submitted",
+      childId: chore.childId,
+      choreTitle: chore.title,
+      createdAt: nowIso,
+    };
 
     if (canUseSql) {
       const { error } = await supabase.rpc("family_action", {
@@ -1304,6 +1383,14 @@ export async function executeFamilyAction(
         payload: payload as Json,
       });
       if (error) throw new Error(error.message);
+      const childMember = family.members.find((m) => m.id === chore.childId);
+      const avatarDef = resolveBuddyAvatarForChild(childMember?.avatar, chore.childId);
+      const currentBuddy = normalizeBuddyState(family.buddies?.[chore.childId], avatarDef, nowIso);
+      const boostedBuddy = applyBuddyEvents(currentBuddy, [submitBuddyEvent], chore.childId);
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        buddyState: { ...boostedBuddy, updatedAt: nowIso },
+      }));
       void notifyHouseholdPush({ data: { action: "complete" } }).catch(() => undefined);
     } else {
       // Managed child or Parent Kid Mode submission
@@ -1315,6 +1402,7 @@ export async function executeFamilyAction(
         date: nowIso,
         targetRole: "parent",
       };
+      const nextBuddyEvents = [...(cfg.buddyEvents ?? []), submitBuddyEvent].slice(-120);
       if (isCustom) {
         const nextCustomChores = customChores.map((c) =>
           c.id === id
@@ -1333,6 +1421,7 @@ export async function executeFamilyAction(
             {
               customChores: nextCustomChores,
               customNotifications: [...customNotices, notice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1354,6 +1443,7 @@ export async function executeFamilyAction(
                 },
               },
               customNotifications: [...customNotices, notice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1364,6 +1454,38 @@ export async function executeFamilyAction(
     const id = String(payload["id"] ?? "");
     const chore = family.state.chores.find((c) => c.id === id);
     if (!chore) throw new Error("Chore not found");
+
+    const bonusTreat = Boolean(payload["bonusTreat"]);
+    const bonusNote =
+      typeof payload["bonusNote"] === "string" ? payload["bonusNote"].trim().slice(0, 120) : "";
+    const childMember = family.members.find((m) => m.id === chore.childId);
+    const childAvatarDef = resolveBuddyAvatarForChild(childMember?.avatar, chore.childId);
+    const baseBuddyStars = careStarsForChore(chore);
+    const approvalBuddyEvent: BuddyEvent | null =
+      action === "approve"
+        ? {
+            id: `approve-${chore.id}-${Date.now()}`,
+            kind: "chore_approved",
+            childId: chore.childId,
+            choreId: chore.id,
+            choreTitle: chore.title,
+            category: chore.choreCategory ?? resolveChoreCategory(chore),
+            priority: chore.priority ?? resolveChorePriority(chore),
+            stars: baseBuddyStars,
+            ...(bonusTreat
+              ? {
+                  bonusStars: PARENT_BONUS_TREAT_STARS,
+                  snackId: childAvatarDef.favoriteSnackId,
+                  ...(bonusNote ? { bonusNote } : {}),
+                }
+              : {}),
+            weekKey: chore.weekKey ?? currentWeekKey(),
+            createdAt: nowIso,
+          }
+        : null;
+    const nextBuddyEvents = approvalBuddyEvent
+      ? [...(cfg.buddyEvents ?? []), approvalBuddyEvent].slice(-120)
+      : (cfg.buddyEvents ?? []);
 
     const isCustom = customChores.some((c) => c.id === id);
     const hasLocalPendingOverride = cfg.choreOverrides?.[id]?.status === "pending";
@@ -1408,6 +1530,7 @@ export async function executeFamilyAction(
             {
               customChores: nextCustomChores,
               customNotifications: [...customNotices, progressNotice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1430,6 +1553,7 @@ export async function executeFamilyAction(
                 },
               },
               customNotifications: [...customNotices, progressNotice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1472,6 +1596,7 @@ export async function executeFamilyAction(
                 },
               },
               customNotifications: [...customNotices, progressNotice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1479,25 +1604,34 @@ export async function executeFamilyAction(
       }
       void notifyHouseholdPush({ data: { action: "approve" } }).catch(() => undefined);
     } else if (!isCustom && !hasLocalPendingOverride) {
+      const rpcActionPayload =
+        action === "approve"
+          ? { id }
+          : { id, ...(typeof payload["note"] === "string" ? { note: payload["note"] } : {}) };
       const { error } = await supabase.rpc("family_action", {
         action,
-        payload: payload as Json,
+        payload: rpcActionPayload as Json,
       });
       if (error) throw new Error(error.message);
-      if (action === "approve" && totalDays > 1) {
+      if (action === "approve") {
         await updateMyPreferences(family.userId, (prefs) => ({
           ...prefs,
           householdConfig: buildNextHouseholdConfig(
             family,
             {
-              choreOverrides: {
-                ...(cfg.choreOverrides ?? {}),
-                [id]: {
-                  ...(cfg.choreOverrides?.[id] ?? {}),
-                  completedDays: nextCompletedDays,
-                  updatedAt: nowIso,
-                },
-              },
+              ...(totalDays > 1
+                ? {
+                    choreOverrides: {
+                      ...(cfg.choreOverrides ?? {}),
+                      [id]: {
+                        ...(cfg.choreOverrides?.[id] ?? {}),
+                        completedDays: nextCompletedDays,
+                        updatedAt: nowIso,
+                      },
+                    },
+                  }
+                : {}),
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1511,7 +1645,11 @@ export async function executeFamilyAction(
         id: crypto.randomUUID(),
         title: chore.title,
         message:
-          action === "approve" ? "Approved — pocket money earned!" : `Needs another try: ${note}`,
+          action === "approve"
+            ? bonusTreat
+              ? `Approved + Bonus Buddy Treat (+${baseBuddyStars + PARENT_BONUS_TREAT_STARS}⭐)!`
+              : `Approved — pocket money & +${baseBuddyStars}⭐ Care Stars earned!`
+            : `Needs another try: ${note}`,
         childId: chore.childId,
         date: nowIso,
         targetRole: "child",
@@ -1549,6 +1687,7 @@ export async function executeFamilyAction(
               customChores: nextCustomChores,
               customLedger: nextLedger,
               customNotifications: [...customNotices, nextNotice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1571,6 +1710,7 @@ export async function executeFamilyAction(
               },
               customLedger: nextLedger,
               customNotifications: [...customNotices, nextNotice],
+              buddyEvents: nextBuddyEvents,
             },
             nowIso,
           ),
@@ -1902,6 +2042,186 @@ export async function executeFamilyAction(
         nowIso,
       ),
     }));
+  } else if (action === "buddy_update") {
+    const childId = String(payload["childId"] ?? family.userId);
+    const nextBuddyRaw = payload["buddyState"] as BuddyState | undefined;
+    if (!nextBuddyRaw) throw new Error("Missing buddy state");
+    const nextBuddy: BuddyState = { ...nextBuddyRaw, updatedAt: nowIso };
+
+    if (family.role === "child" && childId === family.userId) {
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        buddyState: nextBuddy,
+      }));
+    } else {
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            childBuddies: {
+              ...(cfg.childBuddies ?? {}),
+              [childId]: nextBuddy,
+            },
+          },
+          nowIso,
+        ),
+      }));
+    }
+  } else if (action === "buddy_switch_avatar") {
+    const childId = String(payload["childId"] ?? family.userId);
+    const avatar = String(payload["avatar"] ?? "").trim();
+    const nextBuddyRaw = payload["buddyState"] as BuddyState | undefined;
+    if (!avatar) throw new Error("Choose an avatar first");
+
+    if (family.role === "child" && childId === family.userId) {
+      const { data: currentData, error: fetchErr } = await supabase
+        .from("profiles")
+        .select("preferences")
+        .eq("id", family.userId)
+        .single();
+      if (fetchErr) throw new Error(fetchErr.message);
+      const nextPrefs: MemberPreferences = {
+        ...parsePreferences(currentData?.preferences),
+        ...(nextBuddyRaw ? { buddyState: { ...nextBuddyRaw, updatedAt: nowIso } } : {}),
+      };
+      const { error } = await supabase
+        .from("profiles")
+        .update({ avatar, preferences: nextPrefs as unknown as Json })
+        .eq("id", family.userId);
+      if (error) throw new Error(error.message);
+    } else {
+      const nextManaged = (cfg.managedChildren ?? []).map((mc) =>
+        mc.id === childId ? { ...mc, avatar } : mc,
+      );
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            managedChildren: nextManaged,
+            ...(nextBuddyRaw
+              ? {
+                  childBuddies: {
+                    ...(cfg.childBuddies ?? {}),
+                    [childId]: { ...nextBuddyRaw, updatedAt: nowIso },
+                  },
+                }
+              : {}),
+          },
+          nowIso,
+        ),
+      }));
+    }
+  } else if (action === "buddy_send_cheer") {
+    const fromChildId = String(payload["fromChildId"] ?? family.userId);
+    const toChildId = String(payload["toChildId"] ?? "");
+    const message =
+      String(payload["message"] ?? "High five! You've got this!")
+        .trim()
+        .slice(0, 120) || "High five! You've got this!";
+    if (!toChildId || toChildId === fromChildId) {
+      throw new Error("Choose a family buddy to cheer");
+    }
+
+    const sender = family.members.find((m) => m.id === fromChildId);
+    const senderName = sender?.name ?? "Buddy";
+    const senderAvatar = sender?.avatar ?? "🌱";
+    const isParentCheer = sender?.role !== "child";
+    const todayStr = buddyLocalDateKey();
+
+    const cheer: BuddyCheer = {
+      id: `cheer-${crypto.randomUUID()}`,
+      fromMemberId: fromChildId,
+      fromName: senderName,
+      fromAvatar: senderAvatar,
+      toChildId,
+      kind: isParentCheer ? "parent_bonus_treat" : "sibling_high_five",
+      message,
+      stars: isParentCheer ? PARENT_BONUS_TREAT_STARS : SIBLING_CHEER_RECEIVER_STARS,
+      ...(isParentCheer
+        ? {
+            snackId: resolveBuddyAvatarForChild(
+              family.members.find((m) => m.id === toChildId)?.avatar,
+              toChildId,
+            ).favoriteSnackId,
+          }
+        : {}),
+      createdAt: nowIso,
+    };
+
+    if (family.role === "child" && fromChildId === family.userId) {
+      const avatarDef = resolveBuddyAvatarForChild(senderAvatar, fromChildId);
+      const currentSenderBuddy = normalizeBuddyState(
+        family.buddies?.[fromChildId],
+        avatarDef,
+        nowIso,
+      );
+      if (currentSenderBuddy.lastCheerSentDateByTarget[toChildId] === todayStr) {
+        throw new Error("You already sent a high-five cheer today — send another tomorrow!");
+      }
+      const nextSenderBuddy: BuddyState = {
+        ...currentSenderBuddy,
+        stars: currentSenderBuddy.stars + SIBLING_CHEER_SENDER_STARS,
+        totalStarsEarned: currentSenderBuddy.totalStarsEarned + SIBLING_CHEER_SENDER_STARS,
+        mood: clampStat(currentSenderBuddy.mood + 6),
+        xp: currentSenderBuddy.xp + 5,
+        lastCareAt: nowIso,
+        lastCheerSentDateByTarget: {
+          ...currentSenderBuddy.lastCheerSentDateByTarget,
+          [toChildId]: todayStr,
+        },
+        updatedAt: nowIso,
+      };
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        buddyState: nextSenderBuddy,
+        sentBuddyCheers: [...(prefs.sentBuddyCheers ?? []), cheer].slice(-40),
+      }));
+    } else {
+      const nextChildBuddies: Record<string, BuddyState> = { ...(cfg.childBuddies ?? {}) };
+      if (!isParentCheer) {
+        const avatarDef = resolveBuddyAvatarForChild(senderAvatar, fromChildId);
+        const currentSenderBuddy = normalizeBuddyState(
+          family.buddies?.[fromChildId],
+          avatarDef,
+          nowIso,
+        );
+        if (currentSenderBuddy.lastCheerSentDateByTarget[toChildId] === todayStr) {
+          throw new Error("You already sent a high-five cheer today — send another tomorrow!");
+        }
+        nextChildBuddies[fromChildId] = {
+          ...currentSenderBuddy,
+          stars: currentSenderBuddy.stars + SIBLING_CHEER_SENDER_STARS,
+          totalStarsEarned: currentSenderBuddy.totalStarsEarned + SIBLING_CHEER_SENDER_STARS,
+          mood: clampStat(currentSenderBuddy.mood + 6),
+          xp: currentSenderBuddy.xp + 5,
+          lastCareAt: nowIso,
+          lastCheerSentDateByTarget: {
+            ...currentSenderBuddy.lastCheerSentDateByTarget,
+            [toChildId]: todayStr,
+          },
+          updatedAt: nowIso,
+        };
+      }
+      const cheerEvent: BuddyEvent = {
+        id: cheer.id,
+        kind: "cheer",
+        cheer,
+        createdAt: nowIso,
+      };
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            childBuddies: nextChildBuddies,
+            buddyEvents: [...(cfg.buddyEvents ?? []), cheerEvent].slice(-120),
+          },
+          nowIso,
+        ),
+      }));
+    }
   } else if (action === "update_profile") {
     const name = String(payload["name"] ?? "").trim();
     const avatar = String(payload["avatar"] ?? "🌱");

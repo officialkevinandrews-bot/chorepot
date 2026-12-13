@@ -1,3 +1,5 @@
+import type { BuddyCheer, BuddyEvent, BuddyState } from "./buddy";
+
 export type ChildThemeColor =
   "sunset" | "berry" | "ocean" | "rose" | "emerald" | "sunshine" | "indigo";
 
@@ -102,6 +104,8 @@ export type MemberPreferences = {
   customGoals?: Goal[];
   goalOverrides?: Record<string, GoalOverride>;
   householdConfig?: HouseholdConfig;
+  buddyState?: BuddyState;
+  sentBuddyCheers?: BuddyCheer[];
 };
 
 export type Member = {
@@ -1579,6 +1583,8 @@ export type HouseholdConfig = {
   customGoals?: Goal[];
   weeklyBudgets?: Record<string, number>;
   weeklyBonusWeeks?: Record<string, WeeklyBonusWeek>;
+  childBuddies?: Record<string, BuddyState>;
+  buddyEvents?: BuddyEvent[];
   updatedAt?: string;
 };
 
@@ -1617,6 +1623,7 @@ export type Family = {
   role: string;
   config?: HouseholdConfig;
   preferences?: MemberPreferences;
+  buddies?: Record<string, BuddyState>;
 };
 
 export type WeeklySummary = {
@@ -2210,18 +2217,98 @@ export const demo: Family = {
     {
       id: "oliver",
       name: "Oliver",
-      avatar: "🧑🏼‍🚀",
+      avatar: "avatar:barry-blue-shark",
       role: "child",
       themeColor: "ocean",
     },
     {
       id: "amelia",
       name: "Amelia",
-      avatar: "👩🏻‍🎨",
+      avatar: "avatar:drusilla-dragon",
       role: "child",
       themeColor: "berry",
     },
   ],
+  buddies: {
+    oliver: {
+      nickname: "Barry Blue Shark",
+      stars: 85,
+      totalStarsEarned: 165,
+      xp: 210,
+      mood: 90,
+      energy: 84,
+      sparkle: 88,
+      lastCareAt: stamp,
+      streakDays: 4,
+      weeklyRibbons: [],
+      equippedHabitatId: "coral-reef",
+      unlockedHabitatIds: [
+        "sunny-meadow",
+        "coral-reef",
+        "savannah-grove",
+        "sky-garden",
+        "cosy-bedroom",
+      ],
+      equippedProps: { floor: "rug-starry", right: "prop-treasure-chest" },
+      unlockedPropIds: ["rug-starry", "prop-treasure-chest"],
+      equippedAuraId: "bubbles",
+      unlockedAuraIds: ["none", "bubbles"],
+      unlockedTrickIds: ["hop", "spin"],
+      snackInventory: { "snack-fish-biscuit": 3, "snack-star-cookie": 1 },
+      unlockedToyIds: ["toy-bouncy-ball", "toy-sparkle-brush"],
+      playdateFriendKeys: ["dexter-dolphin"],
+      soundEnabled: true,
+      recentCheers: [],
+      lastCheerSentDateByTarget: {},
+      processedEventIds: [],
+      updatedAt: stamp,
+    },
+    amelia: {
+      nickname: "Drusilla Dragon",
+      stars: 110,
+      totalStarsEarned: 220,
+      xp: 310,
+      mood: 94,
+      energy: 86,
+      sparkle: 92,
+      lastCareAt: stamp,
+      streakDays: 6,
+      weeklyRibbons: [],
+      equippedHabitatId: "space-observatory",
+      unlockedHabitatIds: [
+        "sunny-meadow",
+        "coral-reef",
+        "savannah-grove",
+        "sky-garden",
+        "cosy-bedroom",
+        "space-observatory",
+      ],
+      equippedProps: {
+        floor: "rug-rainbow",
+        left: "prop-mushroom-lamp",
+        right: "prop-plush-bed",
+        wall: "wall-fairy-bunting",
+      },
+      unlockedPropIds: [
+        "rug-rainbow",
+        "prop-mushroom-lamp",
+        "prop-plush-bed",
+        "wall-fairy-bunting",
+      ],
+      equippedAuraId: "sparkles",
+      unlockedAuraIds: ["none", "sparkles"],
+      unlockedTrickIds: ["hop", "dance"],
+      snackInventory: { "snack-star-cookie": 3, "snack-berry-cupcake": 2 },
+      unlockedToyIds: ["toy-bouncy-ball", "toy-sparkle-brush", "toy-bubble-wand"],
+      playdateFriendKeys: ["una-unicorn"],
+      activeVisitorKey: "una-unicorn",
+      soundEnabled: true,
+      recentCheers: [],
+      lastCheerSentDateByTarget: {},
+      processedEventIds: [],
+      updatedAt: stamp,
+    },
+  },
   state: {
     chores: [
       {

@@ -23,6 +23,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { executeFamilyAction, fetchAuthenticatedFamily } from "./family-client";
+import { DEFAULT_CHILD_AVATAR_KEY, avatarValueForKey } from "./avatars";
+import { AvatarBadge, ChildAvatarPicker } from "./avatar-ui";
 import { AndroidDownloadCard } from "./android-download-card";
 import { ChoreIcon } from "./chore-icon";
 import {
@@ -42,7 +44,6 @@ import {
 } from "./model";
 
 const parentAvatars = ["👩🏻", "👨🏻", "👩🏽", "👨🏽", "👩🏾", "👨🏾", "🌱", "🦊"];
-const childAvatars = ["👧🏼", "🧑🏼‍🚀", "👩🏻‍🎨", "🦊", "🐼", "🦁", "🐸", "🦄"];
 
 type StarterSelection = {
   selected: boolean;
@@ -82,7 +83,7 @@ export function OnboardingWizard({
     family?.config?.managedChildren ?? [],
   );
   const [childName, setChildName] = useState("");
-  const [childAvatar, setChildAvatar] = useState("👧🏼");
+  const [childAvatar, setChildAvatar] = useState(avatarValueForKey(DEFAULT_CHILD_AVATAR_KEY));
   const [childTheme, setChildTheme] = useState<ChildThemeColor>("sunset");
   const [childMode, setChildMode] = useState<"no_email" | "invite">("no_email");
   const [childEmail, setChildEmail] = useState("");
@@ -564,30 +565,21 @@ export function OnboardingWizard({
             </p>
 
             <div className="wizard-subbox">
-              <div className="form-pair">
-                <label>
-                  Child’s name
-                  <Input
-                    placeholder="e.g. Lily"
-                    value={childName}
-                    onChange={(e) => setChildName(e.target.value)}
-                  />
-                </label>
-                <div>
-                  <span className="field-label">Child’s avatar</span>
-                  <div className="avatar-row">
-                    {childAvatars.map((av) => (
-                      <button
-                        key={av}
-                        type="button"
-                        className={`avatar-pick ${childAvatar === av ? "active" : ""}`}
-                        onClick={() => setChildAvatar(av)}
-                      >
-                        {av}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              <label>
+                Child’s name
+                <Input
+                  placeholder="e.g. Lily"
+                  value={childName}
+                  onChange={(e) => setChildName(e.target.value)}
+                />
+              </label>
+              <div className="mt-3">
+                <span className="field-label">Choose their ChorePot Buddy (50 animals!)</span>
+                <ChildAvatarPicker
+                  value={childAvatar}
+                  compact
+                  onChange={(val) => setChildAvatar(val)}
+                />
               </div>
 
               <div className="mt-3">
@@ -659,7 +651,7 @@ export function OnboardingWizard({
               <div className="added-list">
                 {childrenList.map((c) => (
                   <div className="added-chip" key={c.id}>
-                    <span className="text-2xl">{c.avatar}</span>
+                    <AvatarBadge avatar={c.avatar} name={c.name} size="md" />
                     <div className="flex-1">
                       <strong>{c.name}</strong>
                       <small>
