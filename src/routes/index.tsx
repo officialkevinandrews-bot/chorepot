@@ -5,6 +5,7 @@ import { isRunningInApk } from "@/features/family/model";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "Chorepot | Little chores, big possibilities" },

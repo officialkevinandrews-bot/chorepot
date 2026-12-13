@@ -35,3 +35,4 @@ use the editor.
 - Public home is an interactive sample household; real household data is only loaded under the authenticated dashboard.
 - Family state uses an atomic household JSON document with a row lock; clients refresh it after actions and every 15 seconds.
 - Installability is manifest-only; the dedicated Firebase worker handles alerts without caching the app shell.
+- Sitemap URLs derive from required route staticData.sitemap decisions via src/lib/sitemap.ts; exclude private subtrees and auth flows to keep discovery public-only.

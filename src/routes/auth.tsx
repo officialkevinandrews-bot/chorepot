@@ -8,6 +8,7 @@ function asSearchString(value: unknown): string | undefined {
 }
 
 export const Route = createFileRoute("/auth")({
+  staticData: { sitemap: false },
   validateSearch: (
     s: Record<string, unknown>,
   ): { code?: string; signup?: string; apk_oauth?: string; apk_oauth_error?: string } => {

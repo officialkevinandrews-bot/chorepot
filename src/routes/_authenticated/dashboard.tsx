@@ -11,6 +11,7 @@ const familyQuery = queryOptions({
 });
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
+  staticData: { sitemap: false },
   loader: ({ context }) => context.queryClient.ensureQueryData(familyQuery),
   head: () => ({
     meta: [

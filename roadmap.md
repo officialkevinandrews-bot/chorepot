@@ -1,4 +1,6 @@
 # Family chore app
+- [x] Add and verify the approved public sitemap and robots.txt reference
+- [x] Resolve reported preview type errors
 - [x] Public landing page with feature walkthrough & real app screenshots
 - [x] Guided 4-step family setup wizard with starter chores & no-email child profiles
 - [x] Parent and child dashboards, Kid Mode with Parent PIN, weekly chores and approval loop

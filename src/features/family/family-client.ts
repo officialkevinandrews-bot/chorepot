@@ -782,7 +782,7 @@ async function updateMyPreferences(
 
   const { error: updateError } = await supabase
     .from("profiles")
-    .update({ preferences: next as unknown as Json })
+    .update({ preferences: next as unknown as NonNullable<Json> })
     .eq("id", userId);
   if (updateError) throw new Error(updateError.message);
 }
@@ -1051,7 +1051,7 @@ export async function executeFamilyAction(
       .update({
         ...(parentName ? { name: parentName } : {}),
         avatar: parentAvatar,
-        preferences: nextPrefs as unknown as Json,
+        preferences: nextPrefs as unknown as NonNullable<Json>,
       })
       .eq("id", family.userId);
     if (error) throw new Error(error.message);
@@ -2169,12 +2169,12 @@ export async function executeFamilyAction(
       // Always persist in preferences JSONB first (no column length constraints); also mirror to profiles.avatar when accepted
       const { error: combinedErr } = await supabase
         .from("profiles")
-        .update({ avatar, preferences: nextPrefs as unknown as Json })
+        .update({ avatar, preferences: nextPrefs as unknown as NonNullable<Json> })
         .eq("id", family.userId);
       if (combinedErr) {
         const { error: prefsOnlyErr } = await supabase
           .from("profiles")
-          .update({ preferences: nextPrefs as unknown as Json })
+          .update({ preferences: nextPrefs as unknown as NonNullable<Json> })
           .eq("id", family.userId);
         if (prefsOnlyErr) throw new Error(prefsOnlyErr.message);
       }
@@ -2354,7 +2354,7 @@ export async function executeFamilyAction(
       .update({
         name,
         avatar,
-        preferences: nextPrefs as unknown as Json,
+        preferences: nextPrefs as unknown as NonNullable<Json>,
       })
       .eq("id", family.userId);
     if (error) {
@@ -2362,7 +2362,7 @@ export async function executeFamilyAction(
         .from("profiles")
         .update({
           name,
-          preferences: nextPrefs as unknown as Json,
+          preferences: nextPrefs as unknown as NonNullable<Json>,
         })
         .eq("id", family.userId);
       if (fallbackErr) throw new Error(fallbackErr.message);
