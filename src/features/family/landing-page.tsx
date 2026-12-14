@@ -46,8 +46,8 @@ import parentShot from "@/assets/app-parent.webp.asset.json";
 import buddyShot from "@/assets/app-buddy.webp.asset.json";
 import childShot from "@/assets/app-child.webp.asset.json";
 import moneyShot from "@/assets/app-money.webp.asset.json";
-import walkthroughPoster from "@/assets/walkthrough-poster.webp.asset.json";
-import walkthroughVideo from "@/assets/chorepot-walkthrough.mp4.asset.json";
+import walkthroughPoster from "@/assets/walkthrough-poster-v3.webp.asset.json";
+import walkthroughVideo from "@/assets/chorepot-walkthrough-v3.mp4.asset.json";
 
 const MAX_PRICED_CHILDREN = 8;
 
@@ -147,7 +147,7 @@ function WalkthroughVideo() {
           type="button"
           className="hero-video-poster"
           onClick={() => setPlaying(true)}
-          aria-label="Play the 2-minute Chorepot walkthrough video"
+          aria-label="Play the Chorepot walkthrough video (2 and a half minutes)"
         >
           <img
             src={walkthroughPoster.url}
@@ -159,7 +159,7 @@ function WalkthroughVideo() {
           <span className="hero-video-play">
             <Play size={30} fill="currentColor" />
           </span>
-          <span className="hero-video-label">Watch the 2-minute tour · with sound</span>
+          <span className="hero-video-label">Watch the 2½-minute tour · with sound</span>
         </button>
       )}
     </div>
@@ -358,7 +358,7 @@ export function LandingPage() {
           <div className="hero-visual">
             <WalkthroughVideo />
             <p className="hero-video-caption">
-              See the whole app in under two minutes—every screen is the real thing.
+              See the whole app in two and a half minutes—every screen is the real thing.
             </p>
           </div>
         </section>

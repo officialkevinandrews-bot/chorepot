@@ -1,4 +1,5 @@
 # Family chore app
+- [x] Landing page plays walkthrough Version 3 (2:32) with a new cover image; needs publishing to reach chorepot.co.uk
 - [x] Parent-focused portrait reel: review cut (version 2, 34s) delivered for approval; not yet posted anywhere
 - [x] Walkthrough video Version 3: review cut delivered with the Version 2 look, chore plan wizard, remove-all/replace chores and Barry Blue Shark's fitted wearables; website stays on Version 2 pending approval
 - [x] Remove all chores (one child or everyone) and a replace-current-chores choice in the chore plan wizard; finished chores waiting for approval stay payable
