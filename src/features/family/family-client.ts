@@ -2494,42 +2494,81 @@ export async function executeFamilyAction(
             .map((c) => c.title.trim().toLowerCase()),
     );
 
-    const nextCustomChores: Chore[] = cleared ? [...cleared.customChores] : [...customChores];
-    for (const planChore of planChores) {
-      if (
-        alreadyOnList.has(
-          String(planChore["title"] ?? "")
-            .trim()
-            .toLowerCase(),
+    const latestCfg = latest.config ?? defaultHouseholdConfig;
+    const nextCustomChores: Chore[] = cleared
+      ? [...cleared.customChores]
+      : [...(latestCfg.customChores ?? [])];
+    const idsBefore = new Set(latest.state.chores.map((c) => c.id));
+    try {
+      for (const planChore of planChores) {
+        if (
+          alreadyOnList.has(
+            String(planChore["title"] ?? "")
+              .trim()
+              .toLowerCase(),
+          )
         )
-      )
-        continue;
-      const chorePayload = { ...planChore, childId };
-      if (realChildIds.has(childId)) {
-        const { error } = await supabase.rpc("family_action", {
-          action: "create_chore",
-          payload: buildChoreRpcPayload(chorePayload) as Json,
-        });
-        if (error) throw new Error(error.message);
-      } else {
-        nextCustomChores.push(buildChoreObject(chorePayload));
+          continue;
+        const chorePayload = { ...planChore, childId };
+        if (realChildIds.has(childId)) {
+          const { error } = await supabase.rpc("family_action", {
+            action: "create_chore",
+            payload: buildChoreRpcPayload(chorePayload) as Json,
+          });
+          if (error) throw new Error(error.message);
+        } else {
+          nextCustomChores.push(buildChoreObject(chorePayload));
+        }
       }
-    }
 
-    await updateMyPreferences(family.userId, (prefs) => ({
-      ...prefs,
-      householdConfig: buildNextHouseholdConfig(
-        cleared ? latest : family,
-        {
-          customChores: nextCustomChores,
-          ...(cleared ? { choreOverrides: cleared.choreOverrides } : {}),
-          ...(weeklyBudgetPence > 0
-            ? { weeklyBudgets: { ...(cfg.weeklyBudgets ?? {}), [childId]: weeklyBudgetPence } }
-            : {}),
-        },
-        nowIso,
-      ),
-    }));
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          latest,
+          {
+            customChores: nextCustomChores,
+            ...(cleared ? { choreOverrides: cleared.choreOverrides } : {}),
+            ...(weeklyBudgetPence > 0
+              ? {
+                  weeklyBudgets: {
+                    ...(latestCfg.weeklyBudgets ?? {}),
+                    [childId]: weeklyBudgetPence,
+                  },
+                }
+              : {}),
+          },
+          nowIso,
+        ),
+      }));
+    } catch (error) {
+      // A replacement that fails part-way must not leave new chores beside the old ones:
+      // take back the chores this attempt added. (When adding, a retry skips them instead.)
+      if (replaceExisting) {
+        try {
+          const afterFailure = await loadFamilyFromSupabase(supabase, family.userId);
+          const added = (afterFailure?.state.chores ?? []).filter(
+            (c) => c.childId === childId && !idsBefore.has(c.id),
+          );
+          if (afterFailure && added.length > 0) {
+            const undo: Record<string, ChoreOverride> = {
+              ...((afterFailure.config ?? defaultHouseholdConfig).choreOverrides ?? {}),
+            };
+            for (const c of added) undo[c.id] = { deleted: true, updatedAt: nowIso };
+            await updateMyPreferences(family.userId, (prefs) => ({
+              ...prefs,
+              householdConfig: buildNextHouseholdConfig(
+                afterFailure,
+                { choreOverrides: undo },
+                nowIso,
+              ),
+            }));
+          }
+        } catch {
+          // The retry clears the child's whole list again, so nothing is left doubled.
+        }
+      }
+      throw error;
+    }
   } else {
     throw new Error(`Unsupported action: ${action}`);
   }
