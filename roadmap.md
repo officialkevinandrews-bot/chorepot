@@ -1,4 +1,5 @@
 # Family chore app
+- [x] Chore plan wizard for parents: age group, pocket money total (weekly or monthly), home and routine questions, review and add
 - [x] Refresh the landing page: walkthrough video, new screenshots, parent/child benefits, pricing preview with monthly and yearly options
 - [x] Remove the sample-household demo from the app; add support email and privacy & child data information
 - [x] Produce and check the narrated ChorePot feature walkthrough video (v2 delivered; sample-household footage, with some staged action outcomes and limited Pet/Play motion)

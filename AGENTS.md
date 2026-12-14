@@ -38,3 +38,4 @@ use the editor.
 - Sitemap URLs derive from required route staticData.sitemap decisions via src/lib/sitemap.ts; exclude private subtrees and auth flows to keep discovery public-only.
 - Subscription prices are computed only by subscriptionPence in src/features/family/model.ts; pages display its result so marketing and billing can never disagree.
 - Landing page media (walkthrough video, app screenshots) are CDN assets referenced through src/assets/*.asset.json pointers, keeping binaries out of the repository.
+- Suggested chore plans come only from the rule-based library in src/features/family/chore-plan.ts (no model calls) and are priced through calculateChildBudgetSplit, so a plan's total and the auto-split budget can never disagree.

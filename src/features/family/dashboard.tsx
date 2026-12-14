@@ -137,6 +137,7 @@ import {
 import { BuddyOverviewHero } from "./buddy-stage";
 import { BuddyDenView } from "./buddy-view";
 import { ChoreIcon, ChoreIconBox, ChoreIconPicker } from "./chore-icon";
+import { ChorePlanWizard } from "./chore-plan-wizard";
 
 const baseNavigation = [
   { name: "Overview", short: "Overview", icon: LayoutDashboard },
@@ -186,6 +187,7 @@ export function Dashboard({
   const [kidModeChildId, setKidModeChildId] = useState(initialKidMode ?? "");
   const [pinInput, setPinInput] = useState("");
   const [modal, setModal] = useState<string | null>(null);
+  const [planWizardOpen, setPlanWizardOpen] = useState(false);
   const [selected, setSelected] = useState<Chore | Goal | null>(null);
   const [proof, setProof] = useState<File | null>(null);
   const [proofUrl, setProofUrl] = useState("");
@@ -539,7 +541,7 @@ export function Dashboard({
     }
   }
 
-  async function act(action: string, payload: Record<string, unknown>) {
+  async function act(action: string, payload: Record<string, unknown>): Promise<boolean> {
     setBusy(true);
     const approvedChore =
       action === "approve"
@@ -565,7 +567,9 @@ export function Dashboard({
               : "Approved! Pocket money & Care Stars added."
           : action === "apply_budget_split"
             ? "Budget saved!"
-            : action === "complete"
+            : action === "apply_chore_plan"
+              ? "Chore plan added!"
+              : action === "complete"
               ? "Amazing work! Sent for approval."
               : action === "pay"
                 ? "Payday recorded."
@@ -588,8 +592,10 @@ export function Dashboard({
         triggerCelebration();
       }
       setModal(null);
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something went wrong");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -2122,6 +2128,16 @@ export function Dashboard({
               <div className="section-heading">
                 <h2>{view === "Chores" ? "The family chore board" : "A week of little wins"}</h2>
                 <div className="flex flex-wrap items-center gap-2">
+                  {!isChild && children.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setPlanWizardOpen(true)}
+                    >
+                      <Sparkles size={14} /> Plan a week of chores
+                    </Button>
+                  )}
                   {!isChild && children.length > 0 && data.state.chores.length > 0 && (
                     <Button
                       variant="outline"
@@ -2628,6 +2644,18 @@ export function Dashboard({
           )}
         </main>
       </div>
+
+      {!isChild && (
+        <ChorePlanWizard
+          open={planWizardOpen}
+          onOpenChange={setPlanWizardOpen}
+          childMembers={children}
+          chores={data.state.chores}
+          savedBudgets={data.config?.weeklyBudgets}
+          busy={busy}
+          onApply={(plan) => act("apply_chore_plan", plan)}
+        />
+      )}
 
       <Dialog
         open={modal !== null}

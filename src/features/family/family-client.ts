@@ -2361,6 +2361,45 @@ export async function executeFamilyAction(
         .eq("id", family.userId);
       if (fallbackErr) throw new Error(fallbackErr.message);
     }
+  } else if (action === "apply_chore_plan") {
+    if (family.role === "child") throw new Error("Only parents can add a chore plan");
+    const childId = String(payload["childId"] ?? "");
+    if (!family.members.some((m) => m.role === "child" && m.id === childId)) {
+      throw new Error("Choose a child for this plan");
+    }
+    const planChores = Array.isArray(payload["chores"])
+      ? (payload["chores"] as Array<Record<string, unknown>>)
+      : [];
+    if (planChores.length === 0) throw new Error("Pick at least one chore to add");
+    const weeklyBudgetPence = Math.round(Number(payload["weeklyBudgetPence"] ?? 0));
+
+    const nextCustomChores: Chore[] = [...customChores];
+    for (const planChore of planChores) {
+      const chorePayload = { ...planChore, childId };
+      if (realChildIds.has(childId)) {
+        const { error } = await supabase.rpc("family_action", {
+          action: "create_chore",
+          payload: buildChoreRpcPayload(chorePayload) as Json,
+        });
+        if (error) throw new Error(error.message);
+      } else {
+        nextCustomChores.push(buildChoreObject(chorePayload));
+      }
+    }
+
+    await updateMyPreferences(family.userId, (prefs) => ({
+      ...prefs,
+      householdConfig: buildNextHouseholdConfig(
+        family,
+        {
+          customChores: nextCustomChores,
+          ...(weeklyBudgetPence > 0
+            ? { weeklyBudgets: { ...(cfg.weeklyBudgets ?? {}), [childId]: weeklyBudgetPence } }
+            : {}),
+        },
+        nowIso,
+      ),
+    }));
   } else {
     throw new Error(`Unsupported action: ${action}`);
   }
