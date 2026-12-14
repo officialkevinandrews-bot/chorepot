@@ -927,13 +927,8 @@ export async function compressPhotoProof(file: File): Promise<string> {
   return compressedDataUrl;
 }
 
-export async function uploadOrEncodePhotoProof(
-  userId: string,
-  file: File,
-  isDemo: boolean,
-): Promise<string> {
+export async function uploadOrEncodePhotoProof(userId: string, file: File): Promise<string> {
   const compressed = await compressPhotoProof(file);
-  if (isDemo) return compressed;
 
   try {
     const res = await fetch(compressed);
@@ -950,10 +945,9 @@ export async function uploadOrEncodePhotoProof(
   return compressed;
 }
 
-export async function resolveProofUrl(proof: string, isDemo: boolean): Promise<string> {
+export async function resolveProofUrl(proof: string): Promise<string> {
   if (!proof) return "";
   if (
-    isDemo ||
     proof.startsWith("data:") ||
     proof.startsWith("blob:") ||
     proof.startsWith("http://") ||

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { BuddyCharacter } from "../features/family/buddy-character";
 import { Dashboard } from "../features/family/dashboard";
-import { demo } from "../features/family/model";
+import { sampleFamily } from "./sample-family";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...rest }: { children: React.ReactNode; [key: string]: unknown }) => (
@@ -16,7 +16,7 @@ function renderDashboard(props: Partial<React.ComponentProps<typeof Dashboard>> 
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
-      <Dashboard family={demo} {...props} />
+      <Dashboard family={sampleFamily} {...props} />
     </QueryClientProvider>,
   );
 }

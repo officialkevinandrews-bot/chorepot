@@ -1,11 +1,10 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
+import { applySampleAction, sampleFamily } from "./sample-family";
 import path from "node:path";
 import {
   money,
-  demoAction,
   balance,
-  demo,
   isChoreScheduledOnDay,
   formatChoreSchedule,
   nextPaydayInfo,
@@ -47,37 +46,43 @@ describe("Pocket money rules", () => {
   });
 
   it("completion does not award money", () => {
-    expect(balance(demoAction(demo.state, "complete", { id: "3" }), "oliver")).toBe(2250);
+    expect(balance(applySampleAction(sampleFamily.state, "complete", { id: "3" }), "oliver")).toBe(
+      2250,
+    );
   });
 
   it("parent approval awards the bounty once", () => {
-    const s = demoAction(demo.state, "approve", { id: "1" });
+    const s = applySampleAction(sampleFamily.state, "approve", { id: "1" });
     expect(balance(s, "oliver")).toBe(2400);
-    expect(balance(demoAction(s, "approve", { id: "1" }), "oliver")).toBe(2400);
+    expect(balance(applySampleAction(s, "approve", { id: "1" }), "oliver")).toBe(2400);
   });
 
   it("marking as paid settles the virtual balance", () => {
-    expect(balance(demoAction(demo.state, "pay", { childId: "oliver" }), "oliver")).toBe(0);
+    expect(
+      balance(applySampleAction(sampleFamily.state, "pay", { childId: "oliver" }), "oliver"),
+    ).toBe(0);
   });
 
   it("allows Option B savings goal allocation even after payday payout", () => {
-    const paidState = demoAction(demo.state, "pay", { childId: "oliver" });
+    const paidState = applySampleAction(sampleFamily.state, "pay", { childId: "oliver" });
     expect(balance(paidState, "oliver")).toBe(0);
 
-    const updated = demoAction(paidState, "allocate", { id: "g1", amount: 500 });
+    const updated = applySampleAction(paidState, "allocate", { id: "g1", amount: 500 });
     const goal = updated.goals.find((g) => g.id === "g1");
     expect(goal?.saved).toBe(2300);
   });
 
   it("cannot allocate beyond goal target", () => {
-    expect(() => demoAction(demo.state, "allocate", { id: "g1", amount: 99999 })).toThrow();
+    expect(() =>
+      applySampleAction(sampleFamily.state, "allocate", { id: "g1", amount: 99999 }),
+    ).toThrow();
   });
 
   it("supports withdrawing, editing, achieving, and deleting savings goals", () => {
-    let s = demoAction(demo.state, "withdraw_goal", { id: "g1", amount: 300 });
+    let s = applySampleAction(sampleFamily.state, "withdraw_goal", { id: "g1", amount: 300 });
     expect(s.goals.find((g) => g.id === "g1")?.saved).toBe(1500);
 
-    s = demoAction(s, "edit_goal", {
+    s = applySampleAction(s, "edit_goal", {
       id: "g1",
       title: "Giant LEGO Castle",
       target: 4000,
@@ -85,18 +90,18 @@ describe("Pocket money rules", () => {
     expect(s.goals.find((g) => g.id === "g1")?.title).toBe("Giant LEGO Castle");
     expect(s.goals.find((g) => g.id === "g1")?.target).toBe(4000);
 
-    s = demoAction(s, "achieve_goal", { id: "g1" });
+    s = applySampleAction(s, "achieve_goal", { id: "g1" });
     expect(s.goals.find((g) => g.id === "g1")?.achieved).toBe(true);
     expect(s.goals.find((g) => g.id === "g1")?.saved).toBe(4000);
 
-    s = demoAction(s, "delete_goal", { id: "g1" });
+    s = applySampleAction(s, "delete_goal", { id: "g1" });
     expect(s.goals.find((g) => g.id === "g1")).toBeUndefined();
   });
 });
 
 describe("Chore customization, scheduling, and weekly resets", () => {
   it("supports creating, editing, rejecting, and deleting chores", () => {
-    let s = demoAction(demo.state, "create_chore", {
+    let s = applySampleAction(sampleFamily.state, "create_chore", {
       title: "Practice guitar",
       childId: "oliver",
       day: 0,
@@ -112,7 +117,7 @@ describe("Chore customization, scheduling, and weekly resets", () => {
     expect(created?.days).toEqual([0, 2, 4]);
     expect(created?.requirePhoto).toBe(true);
 
-    s = demoAction(s, "edit_chore", {
+    s = applySampleAction(s, "edit_chore", {
       id: created!.id,
       title: "Practice acoustic guitar",
       value: 100,
@@ -123,22 +128,22 @@ describe("Chore customization, scheduling, and weekly resets", () => {
     expect(edited?.value).toBe(100);
     expect(edited?.days).toEqual([1, 3]);
 
-    s = demoAction(s, "complete", { id: created!.id });
-    s = demoAction(s, "reject", { id: created!.id, note: "Try 5 more minutes" });
+    s = applySampleAction(s, "complete", { id: created!.id });
+    s = applySampleAction(s, "reject", { id: created!.id, note: "Try 5 more minutes" });
     expect(s.chores.find((c) => c.id === created!.id)?.status).toBe("rejected");
     expect(s.chores.find((c) => c.id === created!.id)?.note).toBe("Try 5 more minutes");
 
-    s = demoAction(s, "delete_chore", { id: created!.id });
+    s = applySampleAction(s, "delete_chore", { id: created!.id });
     expect(s.chores.find((c) => c.id === created!.id)).toBeUndefined();
   });
 
   it("resets approved weekly chores back to todo while skipping one-off chores", () => {
-    let s = demoAction(demo.state, "complete", { id: "7" }); // '7' is 'once'
-    s = demoAction(s, "approve", { id: "7" });
+    let s = applySampleAction(sampleFamily.state, "complete", { id: "7" }); // '7' is 'once'
+    s = applySampleAction(s, "approve", { id: "7" });
     expect(s.chores.find((c) => c.id === "7")?.status).toBe("approved");
     expect(s.chores.find((c) => c.id === "5")?.status).toBe("approved"); // '5' is 'weekly'
 
-    s = demoAction(s, "reset_chore", { all: true });
+    s = applySampleAction(s, "reset_chore", { all: true });
     expect(s.chores.find((c) => c.id === "5")?.status).toBe("todo");
     expect(s.chores.find((c) => c.id === "7")?.status).toBe("approved");
   });
@@ -186,7 +191,7 @@ describe("Payday schedule & weekly summary", () => {
   });
 
   it("calculates weekly payday summary breakdown for a child", () => {
-    const s = demoAction(demo.state, "approve", { id: "1" }); // +150p for oliver
+    const s = applySampleAction(sampleFamily.state, "approve", { id: "1" }); // +150p for oliver
     const summary = childWeeklySummary(s, "oliver");
     expect(summary.unpaidBalance).toBe(2400);
     expect(summary.earnedThisWeek).toBeGreaterThanOrEqual(150);
@@ -195,9 +200,9 @@ describe("Payday schedule & weekly summary", () => {
   });
 
   it("clears notifications cleanly", () => {
-    const s = demoAction(demo.state, "complete", { id: "3" });
+    const s = applySampleAction(sampleFamily.state, "complete", { id: "3" });
     expect(s.notifications.length).toBeGreaterThan(0);
-    const cleared = demoAction(s, "clear_notifications", {});
+    const cleared = applySampleAction(s, "clear_notifications", {});
     expect(cleared.notifications.length).toBe(0);
   });
 });
@@ -229,7 +234,7 @@ describe("Starter chores & 4 colour-coded chore categories", () => {
   });
 
   it("supports creating/editing chore categories and infers fallback categories", () => {
-    let s = demoAction(demo.state, "create_chore", {
+    let s = applySampleAction(sampleFamily.state, "create_chore", {
       title: "Sort recycling plastics",
       childId: "oliver",
       day: 2,
@@ -242,7 +247,7 @@ describe("Starter chores & 4 colour-coded chore categories", () => {
     const created = s.chores.find((c) => c.title === "Sort recycling plastics");
     expect(created?.choreCategory).toBe("eco_pets_outdoors");
 
-    s = demoAction(s, "edit_chore", {
+    s = applySampleAction(s, "edit_chore", {
       id: created!.id,
       choreCategory: "house_care",
     });
@@ -328,7 +333,7 @@ describe("Multi-day reward modes and weekly earnings pot", () => {
   });
 
   it("pays an all_days multi-day chore only after all scheduled days are approved", () => {
-    let s = demoAction(demo.state, "create_chore", {
+    let s = applySampleAction(sampleFamily.state, "create_chore", {
       title: "Practice spelling",
       childId: "oliver",
       day: 0,
@@ -343,24 +348,24 @@ describe("Multi-day reward modes and weekly earnings pot", () => {
     const startBal = balance(s, "oliver");
 
     // Day 1 approved -> still todo (1/3), no payout yet
-    s = demoAction(s, "complete", { id: created!.id });
-    s = demoAction(s, "approve", { id: created!.id });
+    s = applySampleAction(s, "complete", { id: created!.id });
+    s = applySampleAction(s, "approve", { id: created!.id });
     const afterDay1 = s.chores.find((c) => c.id === created!.id);
     expect(afterDay1?.status).toBe("todo");
     expect(afterDay1?.completedDays).toHaveLength(1);
     expect(balance(s, "oliver")).toBe(startBal);
 
     // Day 2 approved -> still todo (2/3), no payout yet
-    s = demoAction(s, "complete", { id: created!.id });
-    s = demoAction(s, "approve", { id: created!.id });
+    s = applySampleAction(s, "complete", { id: created!.id });
+    s = applySampleAction(s, "approve", { id: created!.id });
     const afterDay2 = s.chores.find((c) => c.id === created!.id);
     expect(afterDay2?.status).toBe("todo");
     expect(afterDay2?.completedDays).toHaveLength(2);
     expect(balance(s, "oliver")).toBe(startBal);
 
     // Day 3 approved -> approved (3/3), pays 150p once
-    s = demoAction(s, "complete", { id: created!.id });
-    s = demoAction(s, "approve", { id: created!.id });
+    s = applySampleAction(s, "complete", { id: created!.id });
+    s = applySampleAction(s, "approve", { id: created!.id });
     const afterDay3 = s.chores.find((c) => c.id === created!.id);
     expect(afterDay3?.status).toBe("approved");
     expect(afterDay3?.completedDays).toEqual([0, 2, 4]);
@@ -368,10 +373,10 @@ describe("Multi-day reward modes and weekly earnings pot", () => {
   });
 
   it("calculates weeklyMax, earnedPercent, pendingPercent, and remainingToEarn across family", () => {
-    const pot = familyWeeklyPotSummary(demo.state, ["oliver", "amelia"]);
+    const pot = familyWeeklyPotSummary(sampleFamily.state, ["oliver", "amelia"]);
     // Oliver: 150 + 350 (daily 50*7) + 100 + 250 = 850p; Amelia: 200 + 100 + 50 = 350p => 1200p total max
     expect(pot.weeklyMax).toBe(1200);
-    // Demo week earnings: 100p (Oliver) + 150p (Amelia) = 250p -> 21%
+    // Sample week earnings: 100p (Oliver) + 150p (Amelia) = 250p -> 21%
     expect(pot.earnedThisWeek).toBe(250);
     expect(pot.earnedPercent).toBe(21);
     // Pending: 150p (Oliver) + 200p (Amelia) = 350p -> 29%
@@ -555,7 +560,7 @@ describe("4-star priority system & exact-1p weekly budget splitter", () => {
     expect(p2.newValue).toBe(150);
     expect(p3.newValue).toBe(300);
 
-    const stateAfter = demoAction({ ...demo.state, chores }, "apply_budget_split", {
+    const stateAfter = applySampleAction({ ...sampleFamily.state, chores }, "apply_budget_split", {
       updates: res.allocations.map((a) => ({
         id: a.choreId,
         value: a.newValue,
@@ -665,7 +670,7 @@ describe("4-star priority system & exact-1p weekly budget splitter", () => {
     expect(overRes.allocatedWeeklyTotalPence).toBe(700);
 
     const weekKey = currentWeekKey();
-    const stateAfter = demoAction({ ...demo.state, chores }, "apply_budget_split", {
+    const stateAfter = applySampleAction({ ...sampleFamily.state, chores }, "apply_budget_split", {
       updates: overRes.allocations.map((a) => ({
         id: a.choreId,
         value: a.newValue,
@@ -691,7 +696,7 @@ describe("4-star priority system & exact-1p weekly budget splitter", () => {
     const bonusInfo = childWeeklyBonusInfo(
       stateAfter,
       {
-        ...demo.config!,
+        ...sampleFamily.config!,
         weeklyBudgets: { oliver: 500 },
         weeklyBonusWeeks: {
           oliver: { weekKey, baseBudget: 500, bonusAmount: 200 },
@@ -718,8 +723,8 @@ describe("Custom chore icons", () => {
     }
   });
 
-  it("maps demo chores, icon:<key> selections, and fallback emojis cleanly", () => {
-    for (const chore of demo.state.chores) {
+  it("maps sample chores, icon:<key> selections, and fallback emojis cleanly", () => {
+    for (const chore of sampleFamily.state.chores) {
       expect(resolveChoreIconSrc(chore)).toMatch(/^\/chore-icons\/[a-z0-9-]+\.png$/);
     }
 

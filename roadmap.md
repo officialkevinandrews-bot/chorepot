@@ -1,4 +1,5 @@
 # Family chore app
+- [x] Remove the sample-household demo from the app; add support email and privacy & child data information
 - [x] Produce and check the narrated ChorePot feature walkthrough video (v2 delivered; sample-household footage, with some staged action outcomes and limited Pet/Play motion)
 - [x] Add and verify the approved public sitemap and robots.txt reference
 - [x] Resolve reported preview type errors

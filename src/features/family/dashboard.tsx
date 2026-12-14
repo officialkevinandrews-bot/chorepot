@@ -68,6 +68,7 @@ import {
   resolveChorePriority,
   choreEmojiValueForKey,
   isRunningInApk,
+  SUPPORT_EMAIL,
   tryNativeAndroidShare,
   money,
   balance,
@@ -352,7 +353,7 @@ export function Dashboard({
   useEffect(() => {
     let active = true;
     if (selected && "proof" in selected && selected.proof) {
-      void resolveProofUrl(selected.proof, false).then((url) => {
+      void resolveProofUrl(selected.proof).then((url) => {
         if (active) setProofUrl(url);
       });
     } else {
@@ -433,7 +434,6 @@ export function Dashboard({
         [childId]: nextBuddy,
       },
     });
-    if (baseData.id === "demo") return;
     if (debouncedBuddySaveTimerRef.current) {
       window.clearTimeout(debouncedBuddySaveTimerRef.current);
     }
@@ -455,7 +455,6 @@ export function Dashboard({
     };
     setData(optimistic);
     if (successToast) toast.success(successToast);
-    if (baseData.id === "demo") return;
     buddyWriteInFlightRef.current += 1;
     try {
       await queryClient.cancelQueries({ queryKey: ["family"] });
@@ -496,7 +495,6 @@ export function Dashboard({
     };
     setData(optimistic);
     toast.success(`Switched buddy to ${nextDef.name}!`);
-    if (baseData.id === "demo") return;
     buddyWriteInFlightRef.current += 1;
     try {
       await queryClient.cancelQueries({ queryKey: ["family"] });
@@ -522,55 +520,6 @@ export function Dashboard({
       return;
     }
     const targetMember = data.members.find((m) => m.id === toChildId);
-    if (data.id === "demo") {
-      const nowIso = new Date().toISOString();
-      const nextSender: BuddyState = {
-        ...activeBuddyState,
-        stars: activeBuddyState.stars + SIBLING_CHEER_SENDER_STARS,
-        totalStarsEarned: activeBuddyState.totalStarsEarned + SIBLING_CHEER_SENDER_STARS,
-        mood: clampStat(activeBuddyState.mood + 6),
-        xp: activeBuddyState.xp + 5,
-        lastCareAt: nowIso,
-        lastCheerSentDateByTarget: {
-          ...activeBuddyState.lastCheerSentDateByTarget,
-          [toChildId]: todayStr,
-        },
-        updatedAt: nowIso,
-      };
-      const targetDef = resolveBuddyAvatarForChild(targetMember?.avatar, toChildId);
-      const targetCur = normalizeBuddyState(data.buddies?.[toChildId], targetDef, nowIso);
-      const cheer: BuddyCheer = {
-        id: `demo-cheer-${Date.now()}`,
-        fromMemberId: activeChild,
-        fromName: activeChildMember.name,
-        fromAvatar: activeChildMember.avatar,
-        toChildId,
-        kind: "sibling_high_five",
-        message,
-        stars: SIBLING_CHEER_RECEIVER_STARS,
-        createdAt: nowIso,
-      };
-      const nextTarget: BuddyState = {
-        ...targetCur,
-        stars: targetCur.stars + SIBLING_CHEER_RECEIVER_STARS,
-        totalStarsEarned: targetCur.totalStarsEarned + SIBLING_CHEER_RECEIVER_STARS,
-        mood: clampStat(targetCur.mood + 12),
-        recentCheers: [cheer, ...targetCur.recentCheers].slice(0, 12),
-        updatedAt: nowIso,
-      };
-      setData((prev) => ({
-        ...prev,
-        buddies: {
-          ...(prev.buddies ?? {}),
-          [activeChild]: nextSender,
-          [toChildId]: nextTarget,
-        },
-      }));
-      toast.success(
-        `High-five sent to ${targetMember?.name ?? "sibling"}! (+${SIBLING_CHEER_SENDER_STARS}⭐)`,
-      );
-      return;
-    }
     setBusy(true);
     try {
       const updated = await executeFamilyAction(data, "buddy_send_cheer", {
@@ -960,7 +909,7 @@ export function Dashboard({
       let path = "";
       try {
         if (proof) {
-          path = await uploadOrEncodePhotoProof(data.userId, proof, false);
+          path = await uploadOrEncodePhotoProof(data.userId, proof);
         }
       } catch (err) {
         setBusy(false);
@@ -1400,7 +1349,7 @@ export function Dashboard({
 
         <main className={`dashboard ${isBuddyStudio ? "is-buddy-studio-main" : ""}`.trim()}>
           {inKidMode && (
-            <div className={`demo-banner ${isBuddyStudio ? "is-compact-studio" : ""}`.trim()}>
+            <div className={`kid-mode-banner ${isBuddyStudio ? "is-compact-studio" : ""}`.trim()}>
               <span>
                 <Tablet size={14} /> Kid Mode: Viewing as <strong>{profile?.name}</strong>
               </span>
@@ -4213,6 +4162,17 @@ export function Dashboard({
                   </>
                 )}
                 <Button disabled={busy}>Save profile</Button>
+                {!isChild && (
+                  <p className="text-sm text-muted-foreground">
+                    Need a hand? Email{" "}
+                    <a
+                      className="font-semibold text-primary underline"
+                      href={`mailto:${SUPPORT_EMAIL}`}
+                    >
+                      {SUPPORT_EMAIL}
+                    </a>
+                  </p>
+                )}
                 {!isApk && (
                   <>
                     <AndroidDownloadCard variant="compact" />

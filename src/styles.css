@@ -469,7 +469,7 @@ h3 {
   padding: 0 18px !important;
   border-radius: 14px !important;
 }
-.demo-banner {
+.kid-mode-banner {
   font-size: 13px;
   display: flex;
   justify-content: space-between;
@@ -482,8 +482,8 @@ h3 {
   margin-bottom: 20px;
   color: var(--primary);
 }
-.demo-banner > span,
-.demo-banner > a {
+.kid-mode-banner > span,
+.kid-mode-banner > a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -4537,7 +4537,7 @@ progress::-webkit-progress-value {
 .app-shell.is-apk.is-buddy-studio .dashboard.is-buddy-studio-main {
   padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
 }
-.demo-banner.is-compact-studio {
+.kid-mode-banner.is-compact-studio {
   margin-bottom: 0;
   padding: 5px 12px;
   font-size: 12px;

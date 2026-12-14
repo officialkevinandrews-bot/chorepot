@@ -7,6 +7,7 @@ import {
   ANDROID_APK_FILENAME,
   ANDROID_APK_PATH,
   ANDROID_APK_VERSION,
+  SITE_ORIGIN,
   androidApkDownloadUrl,
   isRunningInApk,
 } from "./model";
@@ -23,13 +24,11 @@ export function AndroidDownloadCard({
   description?: string;
 }) {
   const [inApk, setInApk] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState(() => androidApkDownloadUrl());
+  const [downloadUrl, setDownloadUrl] = useState(() => androidApkDownloadUrl(SITE_ORIGIN));
 
   useEffect(() => {
     setInApk(isRunningInApk());
-    if (typeof window !== "undefined") {
-      setDownloadUrl(androidApkDownloadUrl(window.location.origin));
-    }
+    setDownloadUrl(androidApkDownloadUrl(window.location.origin));
   }, []);
 
   if (inApk) return null;

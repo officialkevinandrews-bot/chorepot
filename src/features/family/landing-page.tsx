@@ -17,7 +17,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AndroidDownloadCard } from "./android-download-card";
-import { ANDROID_APK_FILENAME, ANDROID_APK_PATH, isRunningInApk } from "./model";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { ANDROID_APK_FILENAME, ANDROID_APK_PATH, SUPPORT_EMAIL, isRunningInApk } from "./model";
 
 const screenshots = [
   {
@@ -376,6 +384,70 @@ export function LandingPage() {
               Download Android APK
             </a>
           )}
+          <Dialog>
+            <DialogTrigger asChild>
+              <button type="button" className="font-semibold text-primary hover:underline">
+                Privacy & child data
+              </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Privacy & your children’s data</DialogTitle>
+                <DialogDescription>
+                  How Chorepot looks after your family’s information.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 text-sm text-foreground">
+                <div>
+                  <h3 className="font-bold">Your household is private</h3>
+                  <p className="text-muted-foreground">
+                    Chores, balances, savings goals and messages can only be seen by the parents and
+                    children you invite into your own household. Other families never see them.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="font-bold">Photo proof stays in the family</h3>
+                  <p className="text-muted-foreground">
+                    Photos your children add to a chore are stored privately and can only be opened
+                    by members of your household.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="font-bold">Children need very little</h3>
+                  <p className="text-muted-foreground">
+                    Younger children can be added with just a first name and a Buddy character—no
+                    email address required.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="font-bold">No adverts, no selling data</h3>
+                  <p className="text-muted-foreground">
+                    Chorepot shows no advertising to parents or children, and we never sell your
+                    family’s information.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="font-bold">Questions or deletion requests</h3>
+                  <p className="text-muted-foreground">
+                    Email{" "}
+                    <a
+                      className="font-semibold text-primary underline"
+                      href={`mailto:${SUPPORT_EMAIL}`}
+                    >
+                      {SUPPORT_EMAIL}
+                    </a>{" "}
+                    to ask what we hold about your family or to have it removed.
+                  </p>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="font-semibold text-primary hover:underline"
+          >
+            {SUPPORT_EMAIL}
+          </a>
           <span>All amounts in GBP (£/p)</span>
         </div>
       </footer>

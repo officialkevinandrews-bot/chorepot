@@ -7,7 +7,7 @@ import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { isRunningInApk } from "./model";
+import { SUPPORT_EMAIL, isRunningInApk } from "./model";
 
 // Capture URL hash at module load before Supabase's detectSessionInUrl clears it.
 let capturedPageHash = typeof window !== "undefined" ? window.location.hash : "";
@@ -437,6 +437,12 @@ export function AuthScreen({
               </div>
             </>
           )}
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Need help signing in or joining a family? Email{" "}
+            <a className="font-semibold text-primary underline" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
+            </a>
+          </p>
         </section>
       </div>
     </main>
