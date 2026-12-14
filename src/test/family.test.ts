@@ -3,6 +3,9 @@ import fs from "node:fs";
 import { applySampleAction, sampleFamily } from "./sample-family";
 import path from "node:path";
 import {
+  activeChores,
+  clearChoreList,
+  clearedChorePayoutPence,
   money,
   balance,
   isChoreScheduledOnDay,
@@ -738,5 +741,70 @@ describe("Custom chore icons", () => {
     const unknownEmoji = { title: "Practice violin", emoji: "🎻" };
     expect(resolveChoreIconSrc(unknownEmoji)).toBeUndefined();
     expect(resolveChoreFallbackEmoji(unknownEmoji)).toBe("🎻");
+  });
+});
+
+describe("removing all chores", () => {
+  const chores = sampleFamily.state.chores;
+  const ameliaPending = chores.filter((c) => c.childId === "amelia" && c.status === "pending");
+
+  it("clears one child's list and leaves the other children's chores alone", () => {
+    const result = clearChoreList(chores, "amelia");
+    expect(activeChores(result.remaining).some((c) => c.childId === "amelia")).toBe(false);
+    expect(activeChores(result.remaining).filter((c) => c.childId !== "amelia")).toEqual(
+      chores.filter((c) => c.childId !== "amelia"),
+    );
+    expect(result.clearedCount).toBe(chores.filter((c) => c.childId === "amelia").length);
+  });
+
+  it("clears every child's list with 'all'", () => {
+    const result = clearChoreList(chores, "all");
+    expect(activeChores(result.remaining)).toEqual([]);
+    expect(result.clearedCount).toBe(chores.length);
+  });
+
+  it("keeps finished chores waiting for approval so they can still be paid", () => {
+    expect(ameliaPending.length).toBeGreaterThan(0);
+    const result = clearChoreList(chores, "amelia");
+    const held = result.remaining.filter((c) => c.removed);
+    expect(held.map((c) => c.id)).toEqual(ameliaPending.map((c) => c.id));
+    expect(held.every((c) => c.status === "pending")).toBe(true);
+    expect(result.awaitingApprovalCount).toBe(ameliaPending.length);
+
+    const before = childWeeklySummary(sampleFamily.state, "amelia");
+    const after = childWeeklySummary({ ...sampleFamily.state, chores: result.remaining }, "amelia");
+    expect(after.pendingAmount).toBe(before.pendingAmount);
+    expect(after.unpaidBalance).toBe(before.unpaidBalance);
+  });
+
+  it("does not clear a held chore a second time", () => {
+    const once = clearChoreList(chores, "all");
+    const twice = clearChoreList(once.remaining, "all");
+    expect(twice.clearedCount).toBe(0);
+    expect(twice.remaining).toEqual(once.remaining);
+  });
+
+  it("pays a cleared chore its full amount when approved", () => {
+    const chore = ameliaPending[0]!;
+    expect(clearedChorePayoutPence({ ...chore, removed: true })).toBe(chore.value);
+  });
+
+  it("pays the share for the days done when the chore only paid for a full week", () => {
+    const chore: Chore = {
+      id: "all-days",
+      title: "Make bed",
+      childId: "amelia",
+      day: 0,
+      days: [0, 1, 2, 3],
+      frequency: "weekly",
+      rewardMode: "all_days",
+      completedDays: [0],
+      value: 200,
+      emoji: "🛏️",
+      status: "pending",
+      removed: true,
+    };
+    // One day approved earlier plus the one waiting now: 2 of 4 days.
+    expect(clearedChorePayoutPence(chore)).toBe(100);
   });
 });

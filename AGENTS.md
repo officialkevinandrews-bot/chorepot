@@ -39,3 +39,4 @@ use the editor.
 - Subscription prices are computed only by subscriptionPence in src/features/family/model.ts; pages display its result so marketing and billing can never disagree.
 - Landing page media (walkthrough video, app screenshots) are CDN assets referenced through src/assets/*.asset.json pointers, keeping binaries out of the repository.
 - Suggested chore plans come only from the rule-based library in src/features/family/chore-plan.ts (no model calls) and are priced through calculateChildBudgetSplit, so a plan's total and the auto-split budget can never disagree.
+- Clearing a chore list goes through clearChoreList in src/features/family/model.ts; chores flagged `removed` stay in family state only for approval, and screens read chores through activeChores, so a cleared chore never reappears on a schedule or in a budget.

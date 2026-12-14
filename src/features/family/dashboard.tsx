@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -71,7 +71,9 @@ import {
   SUPPORT_EMAIL,
   tryNativeAndroidShare,
   money,
+  activeChores,
   balance,
+  clearChoreList,
   days,
   fullDays,
   today,
@@ -168,6 +170,7 @@ const modalTitles: Record<string, string> = {
   pay: "It’s pocket money time!",
   unlock_pin: "Enter Parent PIN",
   budget_split: "Auto-split weekly pocket money",
+  clear_chores: "Remove all chores?",
 };
 
 export function Dashboard({
@@ -181,13 +184,23 @@ export function Dashboard({
   initialView?: string | undefined;
   initialKidMode?: string | undefined;
 }) {
-  const [data, setData] = useState<Family>(family);
+  // Everything the family has, including cleared chores still waiting for approval.
+  const [fullData, setData] = useState<Family>(family);
+  // What the screens show: only the chores still on someone's list.
+  const data = useMemo<Family>(
+    () => ({
+      ...fullData,
+      state: { ...fullData.state, chores: activeChores(fullData.state.chores) },
+    }),
+    [fullData],
+  );
   const [view, setView] = useState(initialView ?? "Overview");
   const [child, setChild] = useState("all");
   const [kidModeChildId, setKidModeChildId] = useState(initialKidMode ?? "");
   const [pinInput, setPinInput] = useState("");
   const [modal, setModal] = useState<string | null>(null);
   const [planWizardOpen, setPlanWizardOpen] = useState(false);
+  const [clearScope, setClearScope] = useState("all");
   const [selected, setSelected] = useState<Chore | Goal | null>(null);
   const [proof, setProof] = useState<File | null>(null);
   const [proofUrl, setProofUrl] = useState("");
@@ -252,7 +265,8 @@ export function Dashboard({
   const activeChildTheme = isChild ? (activeChildMember?.themeColor ?? "sunset") : undefined;
   const profile =
     data.members.find((m) => m.id === (isChild ? activeChild : data.userId)) ?? data.members[0];
-  const pending = data.state.chores.filter((c) => c.status === "pending");
+  const pending = fullData.state.chores.filter((c) => c.status === "pending");
+  const clearPreview = clearChoreList(data.state.chores, clearScope);
   const filtered = data.state.chores.filter((c) =>
     isChild ? c.childId === activeChild : child === "all" || c.childId === child,
   );
@@ -280,7 +294,7 @@ export function Dashboard({
     : child === "all"
       ? children.map((c) => c.id)
       : [child];
-  const weeklyPot = familyWeeklyPotSummary(data.state, overviewChildIds);
+  const weeklyPot = familyWeeklyPotSummary(fullData.state, overviewChildIds);
   const overviewBonusItems = overviewChildIds
     .map((id) => {
       const m = children.find((c) => c.id === id);
@@ -327,8 +341,8 @@ export function Dashboard({
     choreFrequency === "daily" ? 7 : choreFrequency === "once" ? 1 : Math.max(1, choreDays.length);
   const formRewardPreviewPence = Math.max(0, Math.round((Number(choreValueStr) || 0) * 100));
 
-  const dataRef = useRef(data);
-  dataRef.current = data;
+  const dataRef = useRef(fullData);
+  dataRef.current = fullData;
   const buddyWriteInFlightRef = useRef(0);
 
   useEffect(() => {
@@ -545,7 +559,7 @@ export function Dashboard({
     setBusy(true);
     const approvedChore =
       action === "approve"
-        ? data.state.chores.find((item) => item.id === payload["id"])
+        ? fullData.state.chores.find((item) => item.id === payload["id"])
         : undefined;
     const approvedIntermediateAllDays =
       approvedChore !== undefined &&
@@ -570,22 +584,24 @@ export function Dashboard({
             : action === "apply_chore_plan"
               ? "Chore plan added!"
               : action === "complete"
-              ? "Amazing work! Sent for approval."
-              : action === "pay"
-                ? "Payday recorded."
-                : action === "reject"
-                  ? "Sent back with your note."
-                  : action === "delete_chore"
-                    ? "Chore deleted."
-                    : action === "reset_chore"
-                      ? "Chores reset to To do."
-                      : action === "delete_goal"
-                        ? "Savings goal removed."
-                        : action === "remove_managed_child"
-                          ? "Child profile removed."
-                          : action === "clear_notifications"
-                            ? "Notifications cleared."
-                            : "All saved!";
+                ? "Amazing work! Sent for approval."
+                : action === "pay"
+                  ? "Payday recorded."
+                  : action === "reject"
+                    ? "Sent back with your note."
+                    : action === "remove_all_chores"
+                      ? "Chores removed."
+                      : action === "delete_chore"
+                        ? "Chore deleted."
+                        : action === "reset_chore"
+                          ? "Chores reset to To do."
+                          : action === "delete_goal"
+                            ? "Savings goal removed."
+                            : action === "remove_managed_child"
+                              ? "Child profile removed."
+                              : action === "clear_notifications"
+                                ? "Notifications cleared."
+                                : "All saved!";
       toast.success(successMsg);
 
       if (["complete", "allocate", "achieve_goal"].includes(action)) {
@@ -1982,7 +1998,7 @@ export function Dashboard({
                     {children
                       .filter((c) => !isChild || c.id === activeChild)
                       .map((m) => {
-                        const childPot = childWeeklySummary(data.state, m.id);
+                        const childPot = childWeeklySummary(fullData.state, m.id);
                         const childBonus = childWeeklyBonusInfo(data.state, data.config, m.id);
                         const bDef = resolveBuddyAvatarForChild(m.avatar, m.id);
                         const bState = normalizeBuddyState(data.buddies?.[m.id], bDef);
@@ -2148,6 +2164,22 @@ export function Dashboard({
                       <Sparkles size={14} /> Auto-split budget
                     </Button>
                   )}
+                  {!isChild && filtered.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setClearScope(child);
+                        open("clear_chores");
+                      }}
+                    >
+                      <Trash2 size={14} />{" "}
+                      {child === "all"
+                        ? "Remove all chores"
+                        : `Remove ${member(child)?.name ?? "their"}’s chores`}
+                    </Button>
+                  )}
                   {!isChild && hasApprovedRecurring && (
                     <Button
                       variant="outline"
@@ -2261,7 +2293,7 @@ export function Dashboard({
                     isChild ? m.id === activeChild : child === "all" || child === m.id,
                   )
                   .map((m) => {
-                    const summary = childWeeklySummary(data.state, m.id);
+                    const summary = childWeeklySummary(fullData.state, m.id);
                     return (
                       <div
                         className={`pay-card child-theme-${m.themeColor ?? "sunset"}`}
@@ -2679,9 +2711,11 @@ export function Dashboard({
                   ? "Your parent will give it a thumbs up before you earn your pocket money."
                   : modal === "unlock_pin"
                     ? "Enter your 4-digit Parent PIN to return to Parent view."
-                    : modal === "budget_split"
-                      ? "Set a weekly pocket money budget per child and Chorepot will split it to the exact penny by priority and weekly frequency."
-                      : "Little steps, happy families."}
+                    : modal === "clear_chores"
+                      ? "This can’t be undone, so check before you confirm."
+                      : modal === "budget_split"
+                        ? "Set a weekly pocket money budget per child and Chorepot will split it to the exact penny by priority and weekly frequency."
+                        : "Little steps, happy families."}
             </DialogDescription>
           </DialogHeader>
 
@@ -3831,6 +3865,64 @@ export function Dashboard({
                 >
                   <Check />
                   Yes, mark as paid
+                </Button>
+              </>
+            )}
+
+            {modal === "clear_chores" && (
+              <>
+                {children.length > 1 && (
+                  <label>
+                    Whose chores?
+                    <select value={clearScope} onChange={(e) => setClearScope(e.target.value)}>
+                      <option value="all">Everyone</option>
+                      {children.map((c) => (
+                        <option value={c.id} key={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {clearPreview.clearedCount === 0 ? (
+                  <p>There are no chores to remove here.</p>
+                ) : (
+                  <>
+                    <p>
+                      This removes{" "}
+                      <strong>
+                        {clearPreview.clearedCount === 1
+                          ? "1 chore"
+                          : `all ${clearPreview.clearedCount} chores`}
+                      </strong>{" "}
+                      {clearScope === "all"
+                        ? "from the whole family’s schedule"
+                        : `from ${member(clearScope)?.name ?? "this child"}’s schedule`}
+                      , so you can start again from an empty week. Pocket money already earned,
+                      savings goals and the activity history are not touched.
+                    </p>
+                    {clearPreview.awaitingApprovalCount > 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {clearPreview.awaitingApprovalCount === 1
+                          ? "1 finished chore is"
+                          : `${clearPreview.awaitingApprovalCount} finished chores are`}{" "}
+                        waiting for your approval.{" "}
+                        {clearPreview.awaitingApprovalCount === 1 ? "It stays" : "They stay"} in
+                        your approvals so the pocket money can still be paid.
+                      </p>
+                    )}
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={busy || clearPreview.clearedCount === 0}
+                  onClick={() => act("remove_all_chores", { childId: clearScope })}
+                >
+                  <Trash2 />
+                  {clearPreview.clearedCount === 1
+                    ? "Yes, remove 1 chore"
+                    : `Yes, remove ${clearPreview.clearedCount} chores`}
                 </Button>
               </>
             )}

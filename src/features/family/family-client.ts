@@ -3,7 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   CHILD_THEMES,
+  activeChores,
   balance,
+  clearChoreList,
+  clearedChorePayoutPence,
   choreRewardMode,
   choreScheduledDaysCount,
   currentWeekKey,
@@ -134,6 +137,7 @@ function mergeChoreWithOverride(chore: Chore, override?: ChoreOverride): Chore |
     ...(override.requirePhoto !== undefined ? { requirePhoto: override.requirePhoto } : {}),
     ...(override.weekKey !== undefined ? { weekKey: override.weekKey } : {}),
     ...(override.seriesId !== undefined ? { seriesId: override.seriesId } : {}),
+    ...(override.removed ? { removed: true } : {}),
   };
   if (override.description === "") {
     delete merged.description;
@@ -766,6 +770,42 @@ export async function fetchAuthenticatedFamily(): Promise<Family | null> {
   return family;
 }
 
+/** The saved changes that clear a child's chore list (or everyone's with "all"). */
+function clearChoresPatch(
+  family: Family,
+  childId: string,
+  nowIso: string,
+): {
+  customChores: Chore[];
+  choreOverrides: Record<string, ChoreOverride>;
+  clearedCount: number;
+} {
+  const cfg = family.config ?? defaultHouseholdConfig;
+  const { remaining, clearedCount } = clearChoreList(family.state.chores, childId);
+  const remainingById = new Map(remaining.map((chore) => [chore.id, chore]));
+  const customIds = new Set((cfg.customChores ?? []).map((chore) => chore.id));
+  const choreOverrides: Record<string, ChoreOverride> = { ...(cfg.choreOverrides ?? {}) };
+  const heldCustomIds = new Set<string>();
+  const droppedCustomIds = new Set<string>();
+
+  for (const chore of family.state.chores) {
+    const next = remainingById.get(chore.id);
+    if (next === chore) continue;
+    if (customIds.has(chore.id)) {
+      (next ? heldCustomIds : droppedCustomIds).add(chore.id);
+    } else {
+      choreOverrides[chore.id] = next
+        ? { ...(choreOverrides[chore.id] ?? {}), removed: true, updatedAt: nowIso }
+        : { deleted: true, updatedAt: nowIso };
+    }
+  }
+
+  const customChores = (cfg.customChores ?? [])
+    .filter((chore) => !droppedCustomIds.has(chore.id))
+    .map((chore) => (heldCustomIds.has(chore.id) ? { ...chore, removed: true } : chore));
+  return { customChores, choreOverrides, clearedCount };
+}
+
 async function updateMyPreferences(
   userId: string,
   updater: (current: MemberPreferences) => MemberPreferences,
@@ -1357,6 +1397,23 @@ export async function executeFamilyAction(
         nowIso,
       ),
     }));
+  } else if (action === "remove_all_chores") {
+    if (family.role === "child") throw new Error("Only parents can remove chores");
+    const childId = String(payload["childId"] ?? "all");
+    if (childId !== "all" && !family.members.some((m) => m.role === "child" && m.id === childId)) {
+      throw new Error("Choose whose chores to remove");
+    }
+    const latest = (await loadFamilyFromSupabase(supabase, family.userId)) ?? family;
+    const patch = clearChoresPatch(latest, childId, nowIso);
+    if (patch.clearedCount === 0) throw new Error("There are no chores to remove");
+    await updateMyPreferences(family.userId, (prefs) => ({
+      ...prefs,
+      householdConfig: buildNextHouseholdConfig(
+        latest,
+        { customChores: patch.customChores, choreOverrides: patch.choreOverrides },
+        nowIso,
+      ),
+    }));
   } else if (action === "reset_chore") {
     const targetId = typeof payload["id"] === "string" ? payload["id"] : null;
     const targets = targetId
@@ -1567,7 +1624,57 @@ export async function executeFamilyAction(
       mode === "all_days" &&
       nextCompletedDays.length < totalDays;
 
-    if (isIntermediateAllDays) {
+    if (chore.removed) {
+      // Cleared from the list while waiting for approval: settle it once, then drop it.
+      const note = typeof payload["note"] === "string" ? payload["note"] : "";
+      const payout = clearedChorePayoutPence(chore);
+      const settledNotice: Notice = {
+        id: crypto.randomUUID(),
+        title: chore.title,
+        message:
+          action === "approve"
+            ? `Approved — ${money(payout)} pocket money & +${baseBuddyStars}⭐ Care Stars earned!`
+            : `Not approved this time${note ? `: ${note}` : ""}`,
+        childId: chore.childId,
+        date: nowIso,
+        targetRole: "child",
+      };
+      await updateMyPreferences(family.userId, (prefs) => ({
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            ...(isCustom
+              ? { customChores: customChores.filter((c) => c.id !== id) }
+              : {
+                  choreOverrides: {
+                    ...(cfg.choreOverrides ?? {}),
+                    [id]: { deleted: true, updatedAt: nowIso },
+                  },
+                }),
+            ...(action === "approve"
+              ? {
+                  customLedger: [
+                    ...customLedger,
+                    {
+                      id: crypto.randomUUID(),
+                      childId: chore.childId,
+                      title: chore.title,
+                      amount: payout,
+                      type: "earning",
+                      date: nowIso,
+                    },
+                  ],
+                }
+              : {}),
+            customNotifications: [...customNotices, settledNotice],
+            buddyEvents: nextBuddyEvents,
+          },
+          nowIso,
+        ),
+      }));
+      void notifyHouseholdPush({ data: { action } }).catch(() => undefined);
+    } else if (isIntermediateAllDays) {
       const progressNotice: Notice = {
         id: crypto.randomUUID(),
         title: chore.title,
@@ -2373,17 +2480,30 @@ export async function executeFamilyAction(
     if (planChores.length === 0) throw new Error("Pick at least one chore to add");
     const weeklyBudgetPence = Math.round(Number(payload["weeklyBudgetPence"] ?? 0));
 
+    const replaceExisting = payload["replaceExisting"] === true;
+    const latest = (await loadFamilyFromSupabase(supabase, family.userId)) ?? family;
+    // Replacing clears the child's list in the same save as the new chores, so a plan that
+    // fails part-way never leaves the child without chores.
+    const cleared = replaceExisting ? clearChoresPatch(latest, childId, nowIso) : null;
     // A retry after a half-saved plan must not add the same chores twice.
-    const latest = await loadFamilyFromSupabase(supabase, family.userId);
     const alreadyOnList = new Set(
-      (latest ?? family).state.chores
-        .filter((c) => c.childId === childId)
-        .map((c) => c.title.trim().toLowerCase()),
+      replaceExisting
+        ? []
+        : activeChores(latest.state.chores)
+            .filter((c) => c.childId === childId)
+            .map((c) => c.title.trim().toLowerCase()),
     );
 
-    const nextCustomChores: Chore[] = [...customChores];
+    const nextCustomChores: Chore[] = cleared ? [...cleared.customChores] : [...customChores];
     for (const planChore of planChores) {
-      if (alreadyOnList.has(String(planChore["title"] ?? "").trim().toLowerCase())) continue;
+      if (
+        alreadyOnList.has(
+          String(planChore["title"] ?? "")
+            .trim()
+            .toLowerCase(),
+        )
+      )
+        continue;
       const chorePayload = { ...planChore, childId };
       if (realChildIds.has(childId)) {
         const { error } = await supabase.rpc("family_action", {
@@ -2399,9 +2519,10 @@ export async function executeFamilyAction(
     await updateMyPreferences(family.userId, (prefs) => ({
       ...prefs,
       householdConfig: buildNextHouseholdConfig(
-        family,
+        cleared ? latest : family,
         {
           customChores: nextCustomChores,
+          ...(cleared ? { choreOverrides: cleared.choreOverrides } : {}),
           ...(weeklyBudgetPence > 0
             ? { weeklyBudgets: { ...(cfg.weeklyBudgets ?? {}), [childId]: weeklyBudgetPence } }
             : {}),

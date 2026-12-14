@@ -125,6 +125,9 @@ describe("chore plan wizard", () => {
     const dialog = openWizard();
     fireEvent.change(dialog.getByLabelText("Child"), { target: { value: "amelia" } });
     fireEvent.click(dialog.getByRole("button", { name: /Ages 8–11/ }));
+    // A child with chores must first say whether the plan replaces them or adds to them.
+    expect(dialog.getByRole("button", { name: /Next/ })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: /Add to current chores/ }));
     fireEvent.click(dialog.getByRole("button", { name: /Next/ }));
     const amount = dialog.getByLabelText(/Pocket money per/);
 
@@ -133,6 +136,37 @@ describe("chore plan wizard", () => {
 
     fireEvent.change(amount, { target: { value: ((current + 300) / 100).toFixed(2) } });
     expect(dialog.getByRole("button", { name: /Next/ })).toBeEnabled();
+  });
+
+  it("replaces the child's current chores and gives the plan the whole weekly amount", async () => {
+    const dialog = openWizard();
+    fireEvent.change(dialog.getByLabelText("Child"), { target: { value: "amelia" } });
+    fireEvent.click(dialog.getByRole("button", { name: /Replace current chores with this plan/ }));
+    // Below what Amelia's current chores add up to: allowed, because they are being replaced.
+    answerQuestions(dialog, "1.00");
+
+    expect(dialog.getByText(/stays? in your approvals/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: /Replace with \d+ chores/ }));
+
+    await waitFor(() => expect(executeFamilyAction).toHaveBeenCalledTimes(1));
+    const payload = executeFamilyAction.mock.calls[0]?.[2] as {
+      childId: string;
+      replaceExisting: boolean;
+      chores: Array<Record<string, unknown>>;
+    };
+    expect(payload.childId).toBe("amelia");
+    expect(payload.replaceExisting).toBe(true);
+    expect(weeklyTotal(payload.chores)).toBe(100);
+  });
+
+  it("keeps current chores unless the parent chooses to replace them", async () => {
+    const dialog = openWizard();
+    answerQuestions(dialog, "3.50");
+    fireEvent.click(dialog.getByRole("button", { name: /Add \d+ chores/ }));
+
+    await waitFor(() => expect(executeFamilyAction).toHaveBeenCalledTimes(1));
+    const payload = executeFamilyAction.mock.calls[0]?.[2] as { replaceExisting: boolean };
+    expect(payload.replaceExisting).toBe(false);
   });
 
   it("will not add a plan that leaves part of the weekly amount unshared", () => {
