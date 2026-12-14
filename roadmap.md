@@ -1,4 +1,5 @@
 # Family chore app
+- [ ] Produce and check a parent-focused portrait reel: relatable chore hook, planning, photo approval, Buddy Den, pocket money and Get Started
 - [x] Walkthrough video Version 3: review cut delivered with the Version 2 look, chore plan wizard, remove-all/replace chores and Barry Blue Shark's fitted wearables; website stays on Version 2 pending approval
 - [x] Remove all chores (one child or everyone) and a replace-current-chores choice in the chore plan wizard; finished chores waiting for approval stay payable
 - [x] Chore plan wizard for parents: age group, pocket money total (weekly or monthly), home and routine questions, review and add
