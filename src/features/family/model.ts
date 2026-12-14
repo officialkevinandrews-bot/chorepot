@@ -65,8 +65,8 @@ export function tryNativeAndroidShare(title: string, text: string, url: string):
 }
 
 export const ANDROID_APK_PATH = "/downloads/chorepot.apk";
-export const ANDROID_APK_FILENAME = "Chorepot-v1.0.9.apk";
-export const ANDROID_APK_VERSION = "1.0.9";
+export const ANDROID_APK_FILENAME = "Chorepot-v1.0.10.apk";
+export const ANDROID_APK_VERSION = "1.0.10";
 
 export const SUPPORT_EMAIL = "support@chorepot.co.uk";
 export const SITE_ORIGIN = "https://chorepot.co.uk";

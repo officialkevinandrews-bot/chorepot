@@ -65,7 +65,7 @@ export type BuddyWearableDef = {
 };
 
 export const BUDDY_WEARABLES: BuddyWearableDef[] = [
-  // Headwear (8) — ALL earned with Care Stars (zero free starters!)
+  // Headwear (16) — ALL earned with Care Stars, optically anchored at measured brow rim!
   {
     id: "hat-party-hat",
     name: "Polka-Dot Party Hat",
@@ -74,7 +74,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-party-hat.webp",
     description: "Festive pastel cone hat with a fluffy sunny pom-pom",
     scaleMult: 0.96,
-    seatY: -78,
+    seatY: -92,
   },
   {
     id: "hat-flower-crown",
@@ -84,7 +84,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-flower-crown.webp",
     description: "Pastel daisy and pink blossom wreath sitting neatly on the brow",
     scaleMult: 1.24,
-    seatY: -50,
+    seatY: -64,
   },
   {
     id: "hat-baseball-cap",
@@ -93,8 +93,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-baseball-cap.webp",
     description: "Sporty red-and-cream cap with a golden star badge",
-    scaleMult: 1.16,
-    seatY: -67,
+    scaleMult: 1.18,
+    seatY: -84,
   },
   {
     id: "hat-rainbow-beanie",
@@ -103,8 +103,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-rainbow-beanie.webp",
     description: "Cosy pastel rainbow knit hat topped with a soft pom-pom",
-    scaleMult: 1.12,
-    seatY: -66,
+    scaleMult: 1.14,
+    seatY: -86,
   },
   {
     id: "hat-chef-hat",
@@ -114,7 +114,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-chef-hat.webp",
     description: "Puffy white chef hat for kitchen helper superstars",
     scaleMult: 1.18,
-    seatY: -74,
+    seatY: -88,
   },
   {
     id: "hat-safari-explorer",
@@ -124,7 +124,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-safari-explorer.webp",
     description: "Adventure hat with an emerald band for outdoor missions",
     scaleMult: 1.38,
-    seatY: -66,
+    seatY: -92,
   },
   {
     id: "hat-wizard-star",
@@ -134,7 +134,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-wizard-star.webp",
     description: "Magical purple witch & wizard hat twinkling with gold stars",
     scaleMult: 1.42,
-    seatY: -70,
+    seatY: -88,
   },
   {
     id: "hat-star-crown",
@@ -144,7 +144,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-star-crown.webp",
     description: "Shiny jewelled gold star crown fit for a Chore Champion",
     scaleMult: 1.12,
-    seatY: -72,
+    seatY: -88,
   },
   {
     id: "hat-pirate-captain",
@@ -154,7 +154,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-pirate-captain.webp",
     description: "Jaunty navy-and-gold pirate hat with a golden star crest",
     scaleMult: 1.38,
-    seatY: -66,
+    seatY: -84,
   },
   {
     id: "hat-princess-tiara",
@@ -163,8 +163,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 55,
     imageUrl: "/buddy/wearables/hat-princess-tiara.webp",
     description: "Gleaming silver crystal tiara topped with a rose heart gem",
-    scaleMult: 1.12,
-    seatY: -66,
+    scaleMult: 1.14,
+    seatY: -76,
   },
   {
     id: "hat-artist-beret",
@@ -174,7 +174,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-artist-beret.webp",
     description: "Plump berry-red wool beret pinned with a tiny gold star",
     scaleMult: 1.24,
-    seatY: -66,
+    seatY: -84,
   },
   {
     id: "hat-cowboy-star",
@@ -184,7 +184,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-cowboy-star.webp",
     description: "Suede western hat with turquoise band and sheriff star",
     scaleMult: 1.4,
-    seatY: -68,
+    seatY: -90,
   },
   {
     id: "hat-sailor-cap",
@@ -193,8 +193,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/hat-sailor-cap.webp",
     description: "Crisp white sailor cap with navy band and golden anchor",
-    scaleMult: 1.2,
-    seatY: -68,
+    scaleMult: 1.22,
+    seatY: -90,
   },
   {
     id: "hat-strawberry-bucket",
@@ -204,7 +204,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-strawberry-bucket.webp",
     description: "Sweet pastel pink bucket hat covered in tiny strawberries",
     scaleMult: 1.24,
-    seatY: -62,
+    seatY: -88,
   },
   {
     id: "hat-sleepy-nightcap",
@@ -214,7 +214,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-sleepy-nightcap.webp",
     description: "Cosy moon-and-stars bedtime cap with fluffy cream pom-pom",
     scaleMult: 1.28,
-    seatY: -64,
+    seatY: -85,
   },
   {
     id: "hat-halo-cloud",
@@ -224,7 +224,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/hat-halo-cloud.webp",
     description: "Luminous floating golden halo with twin twinkling sparkles",
     scaleMult: 1.0,
-    seatY: -116,
+    seatY: -128,
   },
 
   // Eyewear (10) — optically calibrated to exact lens centers & inter-pupillary spans
