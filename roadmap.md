@@ -1,4 +1,5 @@
 # Family chore app
+- [x] Remove all chores (one child or everyone) and a replace-current-chores choice in the chore plan wizard; finished chores waiting for approval stay payable
 - [x] Chore plan wizard for parents: age group, pocket money total (weekly or monthly), home and routine questions, review and add
 - [x] Refresh the landing page: walkthrough video, new screenshots, parent/child benefits, pricing preview with monthly and yearly options
 - [x] Remove the sample-household demo from the app; add support email and privacy & child data information

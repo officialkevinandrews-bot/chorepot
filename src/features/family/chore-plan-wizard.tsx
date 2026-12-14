@@ -30,6 +30,8 @@ import { choreEmojiValueForKey, days, money, type Chore, type Member } from "./m
 export type ChorePlanSubmission = {
   childId: string;
   weeklyBudgetPence: number;
+  /** Clear the child's current chores when the plan is added. */
+  replaceExisting: boolean;
   chores: Array<Record<string, unknown>>;
 };
 
@@ -126,6 +128,8 @@ export function ChorePlanWizard({
   const [focus, setFocus] = useState<PlanFocus>("balanced");
   const [skipped, setSkipped] = useState<Record<string, boolean>>({});
   const [manualText, setManualText] = useState<Record<string, string>>({});
+  // Only asked when the child already has chores: start again, or add to them.
+  const [replace, setReplace] = useState<boolean | null>(null);
 
   const firstChildId = childMembers[0]?.id ?? "";
   useEffect(() => {
@@ -146,7 +150,19 @@ export function ChorePlanWizard({
 
   const child = childMembers.find((m) => m.id === childId);
   const childName = child?.name ?? "your child";
-  const childChores = useMemo(() => chores.filter((c) => c.childId === childId), [chores, childId]);
+  const currentChores = useMemo(
+    () => chores.filter((c) => c.childId === childId),
+    [chores, childId],
+  );
+  const hasCurrentChores = currentChores.length > 0;
+  const replacing = hasCurrentChores && replace === true;
+  const awaitingApprovalCount = currentChores.filter((c) => c.status === "pending").length;
+  // When replacing, the whole amount goes to the new plan and nothing counts as already owned.
+  const childChores = useMemo(() => (replacing ? [] : currentChores), [replacing, currentChores]);
+
+  useEffect(() => {
+    if (open) setReplace(null);
+  }, [open, childId]);
   const savedBudget = savedBudgets?.[childId];
 
   // Start from the amount already saved for this child, when there is one.
@@ -198,7 +214,7 @@ export function ChorePlanWizard({
 
   const stepReady =
     step === 0
-      ? Boolean(child && ageTier)
+      ? Boolean(child && ageTier && (!hasCurrentChores || replace !== null))
       : step === 1
         ? weeklyBudgetPence >= minWeeklyPence
         : step === 2
@@ -223,6 +239,7 @@ export function ChorePlanWizard({
     const saved = await onApply({
       childId,
       weeklyBudgetPence,
+      replaceExisting: replacing,
       chores: chorePlanPayloads(childId, priced.chores),
     });
     if (saved) onOpenChange(false);
@@ -267,6 +284,29 @@ export function ChorePlanWizard({
                   ))}
                 </div>
               </div>
+              {hasCurrentChores && (
+                <div>
+                  <div className="text-sm font-semibold">
+                    {childName} already has {currentChores.length}{" "}
+                    {currentChores.length === 1 ? "chore" : "chores"}. What should happen to{" "}
+                    {currentChores.length === 1 ? "it" : "them"}?
+                  </div>
+                  <div className="mode-toggle-grid">
+                    <Choice
+                      active={replace === true}
+                      onClick={() => setReplace(true)}
+                      title="Replace current chores with this plan"
+                      detail="Start again from an empty week. Nothing is removed until you add the plan at the end."
+                    />
+                    <Choice
+                      active={replace === false}
+                      onClick={() => setReplace(false)}
+                      title="Add to current chores"
+                      detail="Current chores stay and keep their amounts."
+                    />
+                  </div>
+                </div>
+              )}
             </>
           )}
 
@@ -316,8 +356,8 @@ export function ChorePlanWizard({
               </div>
               {existingWeeklyPence > 0 && (
                 <div className="over-budget-warning text-sm">
-                  {childName}’s current chores already add up to {money(existingWeeklyPence)} a
-                  week and keep their amounts. Enter the total for the whole week — anything above{" "}
+                  {childName}’s current chores already add up to {money(existingWeeklyPence)} a week
+                  and keep their amounts. Enter the total for the whole week — anything above{" "}
                   {money(existingWeeklyPence)} is shared across the new chores.
                 </div>
               )}
@@ -410,9 +450,7 @@ export function ChorePlanWizard({
                 </div>
               </div>
               <div>
-                <div className="text-sm font-semibold">
-                  What should {childName} practise most?
-                </div>
+                <div className="text-sm font-semibold">What should {childName} practise most?</div>
                 <div className="mode-toggle-grid">
                   <Choice
                     active={focus === "balanced"}
@@ -542,11 +580,20 @@ export function ChorePlanWizard({
                 )}
               </div>
 
+              {replacing && (
+                <div className="over-budget-warning text-sm">
+                  Adding this plan removes {childName}’s {currentChores.length} current{" "}
+                  {currentChores.length === 1 ? "chore" : "chores"}.
+                  {awaitingApprovalCount > 0 &&
+                    ` ${awaitingApprovalCount === 1 ? "1 finished chore stays" : `${awaitingApprovalCount} finished chores stay`} in your approvals so the pocket money can still be paid.`}
+                </div>
+              )}
+
               {priced.unallocatedPence > 0 && priced.overBudgetPence === 0 && chosen.length > 0 && (
                 <div className="over-budget-warning text-sm">
-                  {money(priced.unallocatedPence)} of {childName}’s weekly pocket money isn’t
-                  shared out yet. Raise an amount, reset one you typed, tick another chore, or go
-                  back and lower the total.
+                  {money(priced.unallocatedPence)} of {childName}’s weekly pocket money isn’t shared
+                  out yet. Raise an amount, reset one you typed, tick another chore, or go back and
+                  lower the total.
                 </div>
               )}
 
@@ -588,7 +635,8 @@ export function ChorePlanWizard({
               </Button>
             ) : (
               <Button type="button" disabled={!stepReady || busy} onClick={() => void apply()}>
-                <Check size={15} /> Add {chosen.length} {chosen.length === 1 ? "chore" : "chores"}
+                <Check size={15} /> {replacing ? "Replace with" : "Add"} {chosen.length}{" "}
+                {chosen.length === 1 ? "chore" : "chores"}
               </Button>
             )}
           </div>

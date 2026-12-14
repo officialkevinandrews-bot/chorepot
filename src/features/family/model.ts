@@ -1564,6 +1564,8 @@ export type Chore = {
   weekKey?: string;
   seriesId?: string;
   submittedAt?: string;
+  /** Taken off the child's list while waiting for approval; kept only so it can still be paid. */
+  removed?: boolean;
 };
 
 export type ChoreOverride = Partial<Chore> & {
@@ -1802,6 +1804,47 @@ export function nextPaydayInfo(
   };
 }
 
+/** The chores on the family's lists; a cleared chore still waiting for approval is not one. */
+export function activeChores(chores: Chore[]): Chore[] {
+  return chores.filter((chore) => !chore.removed);
+}
+
+/**
+ * Clears one child's chore list, or everyone's with "all". A chore waiting for approval
+ * leaves the list but is kept, marked as removed, so the child can still be paid for it.
+ */
+export function clearChoreList(
+  chores: Chore[],
+  childId: string,
+): { remaining: Chore[]; clearedCount: number; awaitingApprovalCount: number } {
+  const remaining: Chore[] = [];
+  let clearedCount = 0;
+  let awaitingApprovalCount = 0;
+  for (const chore of chores) {
+    if (chore.removed || (childId !== "all" && chore.childId !== childId)) {
+      remaining.push(chore);
+      continue;
+    }
+    clearedCount += 1;
+    if (chore.status === "pending") {
+      awaitingApprovalCount += 1;
+      remaining.push({ ...chore, removed: true });
+    }
+  }
+  return { remaining, clearedCount, awaitingApprovalCount };
+}
+
+/**
+ * What approving a cleared chore pays. A chore paid only once every day is done can never
+ * be finished after it is cleared, so it pays the share for the days done so far.
+ */
+export function clearedChorePayoutPence(chore: Chore): number {
+  const totalDays = choreScheduledDaysCount(chore);
+  if (totalDays <= 1 || choreRewardMode(chore) !== "all_days") return chore.value;
+  const daysDone = new Set([...(chore.completedDays ?? []), nextDayToComplete(chore)]).size;
+  return Math.round((chore.value * Math.min(daysDone, totalDays)) / totalDays);
+}
+
 export function childWeeklySummary(
   state: FamilyState,
   childId: string,
@@ -1828,7 +1871,7 @@ export function childWeeklySummary(
   let rawChoreMax = 0;
   for (const chore of state.chores) {
     if (chore.childId !== childId) continue;
-    rawChoreMax += choreWeeklyMax(chore);
+    if (!chore.removed) rawChoreMax += choreWeeklyMax(chore);
     if (chore.status === "pending") {
       pendingCount += 1;
       pendingAmount += chore.value;
