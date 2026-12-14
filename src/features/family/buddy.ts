@@ -73,8 +73,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 25,
     imageUrl: "/buddy/wearables/hat-party-hat.webp",
     description: "Festive pastel cone hat with a fluffy sunny pom-pom",
-    scaleMult: 0.94,
-    seatY: -84,
+    scaleMult: 0.96,
+    seatY: -78,
   },
   {
     id: "hat-flower-crown",
@@ -83,8 +83,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 30,
     imageUrl: "/buddy/wearables/hat-flower-crown.webp",
     description: "Pastel daisy and pink blossom wreath sitting neatly on the brow",
-    scaleMult: 1.18,
-    seatY: -54,
+    scaleMult: 1.24,
+    seatY: -50,
   },
   {
     id: "hat-baseball-cap",
@@ -93,8 +93,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-baseball-cap.webp",
     description: "Sporty red-and-cream cap with a golden star badge",
-    scaleMult: 1.1,
-    seatY: -72,
+    scaleMult: 1.16,
+    seatY: -67,
   },
   {
     id: "hat-rainbow-beanie",
@@ -103,8 +103,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/hat-rainbow-beanie.webp",
     description: "Cosy pastel rainbow knit hat topped with a soft pom-pom",
-    scaleMult: 1.06,
-    seatY: -70,
+    scaleMult: 1.12,
+    seatY: -66,
   },
   {
     id: "hat-chef-hat",
@@ -113,8 +113,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/hat-chef-hat.webp",
     description: "Puffy white chef hat for kitchen helper superstars",
-    scaleMult: 1.06,
-    seatY: -80,
+    scaleMult: 1.18,
+    seatY: -74,
   },
   {
     id: "hat-safari-explorer",
@@ -123,8 +123,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/hat-safari-explorer.webp",
     description: "Adventure hat with an emerald band for outdoor missions",
-    scaleMult: 1.32,
-    seatY: -72,
+    scaleMult: 1.38,
+    seatY: -66,
   },
   {
     id: "hat-wizard-star",
@@ -133,8 +133,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 55,
     imageUrl: "/buddy/wearables/hat-wizard-star.webp",
     description: "Magical purple witch & wizard hat twinkling with gold stars",
-    scaleMult: 1.36,
-    seatY: -76,
+    scaleMult: 1.42,
+    seatY: -70,
   },
   {
     id: "hat-star-crown",
@@ -143,8 +143,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 65,
     imageUrl: "/buddy/wearables/hat-star-crown.webp",
     description: "Shiny jewelled gold star crown fit for a Chore Champion",
-    scaleMult: 1.04,
-    seatY: -82,
+    scaleMult: 1.12,
+    seatY: -72,
   },
   {
     id: "hat-pirate-captain",
@@ -227,7 +227,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     seatY: -116,
   },
 
-  // Eyewear (10)
+  // Eyewear (10) — optically calibrated to exact lens centers & inter-pupillary spans
   {
     id: "glasses-round-clever",
     name: "Clever Round Glasses",
@@ -245,8 +245,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/glasses-heart-pink.webp",
     description: "Sparkly kawaii rose heart-shaped sunglasses",
-    scaleMult: 1.02,
-    seatY: -50,
+    scaleMult: 0.99,
+    seatY: -47,
   },
   {
     id: "glasses-star-shades",
@@ -255,8 +255,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 40,
     imageUrl: "/buddy/wearables/glasses-star-shades.webp",
     description: "Golden star-shaped aqua sunglasses for superstar helpers",
-    scaleMult: 1.04,
-    seatY: -50,
+    scaleMult: 1.03,
+    seatY: -54,
   },
   {
     id: "glasses-aviator-goggles",
@@ -265,8 +265,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/glasses-aviator-goggles.webp",
     description: "Brass-and-sky-blue aviator goggles ready for adventure",
-    scaleMult: 1.02,
-    seatY: -50,
+    scaleMult: 1.06,
+    seatY: -52,
   },
   {
     id: "glasses-pixel-cool",
@@ -276,7 +276,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/glasses-pixel-cool.webp",
     description: "Chunky 8-bit cyan gamer shades for boss-level chore days",
     scaleMult: 1.04,
-    seatY: -50,
+    seatY: -48,
   },
   {
     id: "glasses-cat-eye",
@@ -286,7 +286,7 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     imageUrl: "/buddy/wearables/glasses-cat-eye.webp",
     description: "Pastel lavender winged sunglasses with sparkly pink gems",
     scaleMult: 1.04,
-    seatY: -50,
+    seatY: -46,
   },
   {
     id: "glasses-cyber-visor",
@@ -295,8 +295,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 55,
     imageUrl: "/buddy/wearables/glasses-cyber-visor.webp",
     description: "Sleek futuristic silver-and-aqua wraparound star visor",
-    scaleMult: 1.04,
-    seatY: -50,
+    scaleMult: 1.08,
+    seatY: -49,
   },
   {
     id: "glasses-daisy-frames",
@@ -305,8 +305,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 35,
     imageUrl: "/buddy/wearables/glasses-daisy-frames.webp",
     description: "Cheerful white-and-yellow daisy petal round glasses",
-    scaleMult: 1.04,
-    seatY: -50,
+    scaleMult: 1.02,
+    seatY: -49,
   },
   {
     id: "glasses-monocle-gold",
@@ -315,8 +315,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 50,
     imageUrl: "/buddy/wearables/glasses-monocle-gold.webp",
     description: "Gleaming golden monocle with delicate dangling side chain",
-    scaleMult: 0.96,
-    seatY: -36,
+    scaleMult: 1.16,
+    seatY: -40,
   },
   {
     id: "glasses-snorkel-mask",
@@ -325,8 +325,8 @@ export const BUDDY_WEARABLES: BuddyWearableDef[] = [
     price: 45,
     imageUrl: "/buddy/wearables/glasses-snorkel-mask.webp",
     description: "Coral-and-aqua reef diving goggles with clear sky lenses",
-    scaleMult: 1.04,
-    seatY: -50,
+    scaleMult: 1.07,
+    seatY: -49,
   },
 
   // Neckwear (10) — open-top front contours & true front+back wrap layering!
