@@ -3,7 +3,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Sprout,
   ArrowRight,
-  CheckCircle2,
   Camera,
   PiggyBank,
   CalendarDays,
@@ -12,7 +11,14 @@ import {
   Sparkles,
   ShieldCheck,
   KeyRound,
-  Download,
+  Play,
+  Check,
+  Minus,
+  Plus,
+  Star,
+  PawPrint,
+  Gift,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,41 +31,248 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { ANDROID_APK_FILENAME, ANDROID_APK_PATH, SUPPORT_EMAIL, isRunningInApk } from "./model";
+import {
+  ANDROID_APK_FILENAME,
+  ANDROID_APK_PATH,
+  SUBSCRIPTION_RATES,
+  SUPPORT_EMAIL,
+  isRunningInApk,
+  money,
+  subscriptionPence,
+  subscriptionYearlySavingPence,
+  type SubscriptionPeriod,
+} from "./model";
+import parentShot from "@/assets/app-parent.webp.asset.json";
+import buddyShot from "@/assets/app-buddy.webp.asset.json";
+import childShot from "@/assets/app-child.webp.asset.json";
+import moneyShot from "@/assets/app-money.webp.asset.json";
+import walkthroughPoster from "@/assets/walkthrough-poster.webp.asset.json";
+import walkthroughVideo from "@/assets/chorepot-walkthrough.mp4.asset.json";
+
+const MAX_PRICED_CHILDREN = 8;
 
 const screenshots = [
   {
-    id: "overview",
-    label: "Parent Overview",
-    title: "Parent Overview & Thumbs-Up Approval Queue",
+    id: "parent",
+    label: "Parent approvals",
+    title: "One calm place to see how the week is going",
     caption:
-      "See every completed chore waiting for review, inspect photo proofs, and approve with one tap.",
-    src: "/preview-overview.png",
-    alt: "Chorepot parent dashboard showing pending approvals, weekly progress, and children balances",
+      "This week’s earnings pot, chores waiting for your thumbs up, and every child’s balance—approve a finished chore with one tap.",
+    src: parentShot.url,
+    alt: "Chorepot parent overview showing this week’s earnings pot, chores waiting for approval and children’s balances",
+  },
+  {
+    id: "buddy",
+    label: "Buddy Den",
+    title: "A Buddy that cheers them on",
+    caption:
+      "Each child looks after their own Buddy—pet it, feed it, dress it up and open the Daily Chore Chest with Stars earned from finished chores.",
+    src: buddyShot.url,
+    alt: "Chorepot Buddy Den showing a child’s Buddy character, care buttons, snacks and the Daily Chore Chest",
   },
   {
     id: "child",
-    label: "Child Missions",
-    title: "Child’s Daily Missions & Celebrations",
+    label: "Child’s view",
+    title: "Their own cheerful home screen",
     caption:
-      "Kids get a cheerful view of today’s chores, tap Done when finished, and celebrate every win.",
-    src: "/preview-child.png",
-    alt: "Chorepot child view showing today's missions and savings goal progress",
+      "Children pick a colour theme, see their Buddy reminding them what’s left today, and watch their weekly pot fill up.",
+    src: childShot.url,
+    alt: "Chorepot child view with a colour theme picker, Buddy encouragement message and weekly earnings",
   },
   {
     id: "money",
-    label: "Payday & Savings",
-    title: "Weekly Payday Summary & Visual Piggy Bank Goals",
+    label: "Payday & savings",
+    title: "Payday without the guesswork",
     caption:
-      "Track weekly earnings, awaiting approvals, payouts, and savings targets in pounds and pence.",
-    src: "/preview-pocket-money.png",
-    alt: "Chorepot pocket money payday summary breakdown and savings goals",
+      "See what each child earned, what’s awaiting approval and what’s due, then tap Mark as paid when you hand the money over.",
+    src: moneyShot.url,
+    alt: "Chorepot pocket money page with each child’s payday summary and savings goals",
   },
 ] as const;
 
+const parentBenefits = [
+  {
+    title: "No more nagging",
+    text: "Children open the app and see exactly what’s on today, so you stop repeating yourself.",
+  },
+  {
+    title: "Proof before pocket money",
+    text: "Ask for a photo of the tidy bedroom or finished homework, then approve or send it back with a note.",
+  },
+  {
+    title: "Real money lessons",
+    text: "Earning, saving towards a goal and waiting for payday—in pounds and pence they understand.",
+  },
+  {
+    title: "Both parents in the loop",
+    text: "Invite a co-parent so either of you can set chores, approve them and settle payday.",
+  },
+] as const;
+
+const childBenefits = [
+  {
+    title: "A Buddy of their very own",
+    text: "50 characters to choose from, to name, pet, feed and play with.",
+  },
+  {
+    title: "Stars for every chore",
+    text: "Finished chores earn Stars to spend on snacks, outfits and decorations in the Star Shop.",
+  },
+  {
+    title: "A treasure chest every day",
+    text: "Daily streaks and the Daily Chore Chest give them a reason to come back tomorrow.",
+  },
+  {
+    title: "Goals they can see",
+    text: "A savings bar that fills up towards the LEGO set, bike or game they’re dreaming of.",
+  },
+] as const;
+
+function WalkthroughVideo() {
+  const [playing, setPlaying] = useState(false);
+
+  return (
+    <div className="hero-video">
+      {playing ? (
+        <video
+          src={walkthroughVideo.url}
+          poster={walkthroughPoster.url}
+          controls
+          autoPlay
+          playsInline
+          aria-label="Chorepot feature walkthrough video"
+        />
+      ) : (
+        <button
+          type="button"
+          className="hero-video-poster"
+          onClick={() => setPlaying(true)}
+          aria-label="Play the 2-minute Chorepot walkthrough video"
+        >
+          <img
+            src={walkthroughPoster.url}
+            alt="A child’s Buddy character in the Chorepot app"
+            width={1600}
+            height={900}
+            fetchPriority="high"
+          />
+          <span className="hero-video-play">
+            <Play size={30} fill="currentColor" />
+          </span>
+          <span className="hero-video-label">Watch the 2-minute tour · with sound</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PricingCard() {
+  const [childCount, setChildCount] = useState(2);
+  const [period, setPeriod] = useState<SubscriptionPeriod>("monthly");
+  const extra = childCount - 1;
+  const rates = SUBSCRIPTION_RATES[period];
+  const unit = period === "monthly" ? "a month" : "a year";
+
+  return (
+    <div className="pricing-card">
+      <div className="pricing-period" role="group" aria-label="Billing period">
+        <button
+          type="button"
+          className={period === "monthly" ? "active" : ""}
+          aria-pressed={period === "monthly"}
+          onClick={() => setPeriod("monthly")}
+        >
+          Monthly
+        </button>
+        <button
+          type="button"
+          className={period === "yearly" ? "active" : ""}
+          aria-pressed={period === "yearly"}
+          onClick={() => setPeriod("yearly")}
+        >
+          Yearly <span>2 months free</span>
+        </button>
+      </div>
+
+      <div className="pricing-rates">
+        <div className="pricing-rate">
+          <strong>{money(rates.firstChildPence)}</strong>
+          <span>{unit} for your first child</span>
+        </div>
+        <span className="pricing-plus">+</span>
+        <div className="pricing-rate">
+          <strong>{money(rates.extraChildPence)}</strong>
+          <span>{unit} for each extra child</span>
+        </div>
+      </div>
+
+      <div className="pricing-calc">
+        <span className="pricing-calc-label">How many children?</span>
+        <div className="pricing-stepper">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Fewer children"
+            disabled={childCount <= 1}
+            onClick={() => setChildCount((n) => Math.max(1, n - 1))}
+          >
+            <Minus size={16} />
+          </Button>
+          <output aria-live="polite" data-testid="pricing-children">
+            {childCount}
+          </output>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="More children"
+            disabled={childCount >= MAX_PRICED_CHILDREN}
+            onClick={() => setChildCount((n) => Math.min(MAX_PRICED_CHILDREN, n + 1))}
+          >
+            <Plus size={16} />
+          </Button>
+        </div>
+        <p className="pricing-total" data-testid="pricing-total">
+          <strong>{money(subscriptionPence(childCount, period))}</strong> {unit}
+        </p>
+        <p className="pricing-breakdown" data-testid="pricing-breakdown">
+          {extra === 0
+            ? "One child"
+            : `First child ${money(rates.firstChildPence)} + ${extra} extra × ${money(rates.extraChildPence)}`}
+          {period === "yearly"
+            ? ` · saves ${money(subscriptionYearlySavingPence(childCount))} a year`
+            : ` · or ${money(subscriptionPence(childCount, "yearly"))} a year`}
+        </p>
+      </div>
+
+      <ul className="pricing-list">
+        <li>
+          <Check size={16} /> Everything included—no extras to unlock
+        </li>
+        <li>
+          <Check size={16} /> Parents and co-parents are never charged for
+        </li>
+        <li>
+          <Check size={16} /> No adverts, for you or your children
+        </li>
+      </ul>
+
+      <Button size="lg" asChild className="w-full">
+        <Link to="/auth" search={{ signup: "1" }}>
+          Get started free <ArrowRight size={16} />
+        </Link>
+      </Button>
+      <p className="pricing-note">
+        Subscriptions haven’t started yet—creating your family account today is free.
+      </p>
+    </div>
+  );
+}
+
 export function LandingPage() {
   const [inviteCode, setInviteCode] = useState("");
-  const [activeShot, setActiveShot] = useState<string>("overview");
+  const [activeShot, setActiveShot] = useState<string>("parent");
   const [inApk, setInApk] = useState(false);
   const navigate = useNavigate();
 
@@ -87,17 +300,14 @@ export function LandingPage() {
         </Link>
 
         <nav className="landing-nav">
+          <a href="#why">Parents & kids</a>
           <a href="#how-it-works">How it works</a>
           <a href="#screenshots">Inside the app</a>
-          <a href="#features">Features</a>
-          {!inApk && <a href="#android-app">Android App</a>}
+          <a href="#pricing">Pricing</a>
         </nav>
 
         <div className="landing-actions">
-          <Button variant="ghost" size="sm" asChild className="hide-mobile">
-            <a href="#join-code">Have an invite code?</a>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
+          <Button variant="outline" size="sm" asChild className="hide-mobile">
             <Link to="/auth">Sign in</Link>
           </Button>
           <Button size="sm" asChild>
@@ -113,68 +323,93 @@ export function LandingPage() {
           <div className="hero-copy">
             <span className="hero-badge">🌱 MADE FOR UK FAMILIES · POUNDS & PENCE (£/p)</span>
             <h1>
-              Little chores.
-              <br />
-              Big life lessons <span className="text-primary">(and pocket money!).</span>
+              Chores done without the nagging.{" "}
+              <span className="text-primary">Pocket money earned with pride.</span>
             </h1>
             <p className="hero-lead">
-              Set weekly or daily chores with rewards like 50p for English homework or £1.50 for a
-              tidy bedroom. Kids tick chores off with optional photo proof, and parents confirm with
-              a tap before pocket money is awarded.
+              You set the chores and what they’re worth. Your children tick them off, cheered on by
+              their own Buddy, and you approve with a tap. They learn that money is earned—and you
+              get a calmer week.
             </p>
 
             <div className="hero-ctas">
               <Button size="lg" asChild>
                 <Link to="/auth" search={{ signup: "1" }}>
-                  Create your family account <ArrowRight size={16} />
+                  Get started free <ArrowRight size={16} />
                 </Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
-                <Link to="/auth">Sign in to your family</Link>
+                <Link to="/auth">Sign in</Link>
               </Button>
-              {!inApk && (
-                <Button size="lg" variant="secondary" asChild>
-                  <a
-                    href={ANDROID_APK_PATH}
-                    download={ANDROID_APK_FILENAME}
-                    type="application/vnd.android.package-archive"
-                  >
-                    <Download size={16} /> Download Android APK
-                  </a>
-                </Button>
-              )}
             </div>
-
-            <form id="join-code" className="hero-join-box" onSubmit={joinWithCode}>
-              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                <KeyRound size={14} className="text-primary" />
-                Joining a family? Enter your 6-digit invite code
-              </div>
-              <div className="hero-join-row">
-                <Input
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. A1B2C3"
-                  maxLength={8}
-                  aria-label="Family invite code"
-                />
-                <Button type="submit" variant="secondary">
-                  Join family <ArrowRight size={14} />
-                </Button>
-              </div>
-            </form>
+            <ul className="hero-points">
+              <li>
+                <Check size={15} /> Set up in about two minutes
+              </li>
+              <li>
+                <Check size={15} /> Children don’t need an email address
+              </li>
+              <li>
+                <Check size={15} /> No adverts, ever
+              </li>
+            </ul>
           </div>
 
           <div className="hero-visual">
-            <div className="shot-frame">
-              <div className="shot-bar">
-                <span />
-                <span />
-                <span />
-                <small>chorepot · Parent Overview</small>
-              </div>
-              <img src="/preview-overview.png" alt="Chorepot live parent dashboard preview" />
-            </div>
+            <WalkthroughVideo />
+            <p className="hero-video-caption">
+              See the whole app in under two minutes—every screen is the real thing.
+            </p>
+          </div>
+        </section>
+
+        <section id="why" className="landing-section">
+          <div className="section-intro">
+            <span className="eyebrow">ONE APP, TWO HAPPY SIDES</span>
+            <h2>Parents get peace. Kids get a reason to help.</h2>
+          </div>
+
+          <div className="why-grid">
+            <article className="why-card why-parents">
+              <h3>
+                <ShieldCheck size={20} /> Why parents love it
+              </h3>
+              <ul>
+                {parentBenefits.map((item) => (
+                  <li key={item.title}>
+                    <Check size={18} />
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </article>
+            <article className="why-card why-kids">
+              <h3>
+                <PawPrint size={20} /> Why kids love it
+              </h3>
+              <ul>
+                {childBenefits.map((item) => (
+                  <li key={item.title}>
+                    <Star size={18} />
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          </div>
+
+          <div className="section-cta">
+            <Button size="lg" asChild>
+              <Link to="/auth" search={{ signup: "1" }}>
+                Create your family account <ArrowRight size={16} />
+              </Link>
+            </Button>
           </div>
         </section>
 
@@ -182,35 +417,40 @@ export function LandingPage() {
           <div className="section-intro">
             <span className="eyebrow">SIMPLE & REWARDING</span>
             <h2>How Chorepot works for your family</h2>
-            <p>
-              Every family gets their own private workspace—synced live across website, phones, and
-              tablets.
-            </p>
+            <p>From first chore to payday in four small steps.</p>
           </div>
 
-          <div className="steps-grid">
+          <div className="steps-grid steps-four">
             <article className="step-card">
               <span className="step-num">1</span>
               <h3>Set up your family & chores</h3>
               <p>
-                Add your children (with an invite link for their phone/tablet, or without an email
-                for shared devices) and schedule chores by day of the week with rewards in £ and p.
+                Add your children and pick from 80 starter chores or write your own, each with a
+                day of the week and a reward in £ and p.
               </p>
             </article>
             <article className="step-card">
               <span className="step-num">2</span>
-              <h3>Kids tick off & snap photo proof</h3>
+              <h3>Kids tick chores off</h3>
               <p>
-                Children see today’s missions clearly, tick off finished chores, and snap a quick
-                photo of their tidy bedroom or finished homework.
+                Children see today’s chores, tick them off—adding a photo if you’ve asked for
+                one—and earn Stars to look after their Buddy.
               </p>
             </article>
             <article className="step-card">
               <span className="step-num">3</span>
-              <h3>Parent approval, savings & payday</h3>
+              <h3>You approve with a tap</h3>
               <p>
-                Parents get notified, inspect the photo proof, and tap Approve to update the pocket
-                money balance, visual savings goals, and weekly payday summary.
+                Check the photo, approve, or send it back with a friendly note. Approved chores go
+                straight onto their balance.
+              </p>
+            </article>
+            <article className="step-card">
+              <span className="step-num">4</span>
+              <h3>Payday & savings</h3>
+              <p>
+                On payday you see what each child is owed, hand it over and tap Mark as paid.
+                Savings goals keep track of what they’re putting aside.
               </p>
             </article>
           </div>
@@ -218,12 +458,9 @@ export function LandingPage() {
 
         <section id="screenshots" className="landing-section screenshots-band">
           <div className="section-intro">
-            <span className="eyebrow">REAL APP PREVIEW</span>
+            <span className="eyebrow">REAL APP SCREENS</span>
             <h2>Designed for parents and kids alike</h2>
-            <p>
-              Switch between parent approval tools, child missions, and weekly pocket money
-              summaries.
-            </p>
+            <p>Take a look around, shown here with a sample family.</p>
           </div>
 
           <div className="shot-tabs">
@@ -232,6 +469,7 @@ export function LandingPage() {
                 key={shot.id}
                 type="button"
                 className={`shot-tab ${activeShot === shot.id ? "active" : ""}`}
+                aria-pressed={activeShot === shot.id}
                 onClick={() => setActiveShot(shot.id)}
               >
                 {shot.label}
@@ -245,9 +483,16 @@ export function LandingPage() {
                 <span />
                 <span />
                 <span />
-                <small>{currentShot.title}</small>
+                <small>chorepot · {currentShot.label}</small>
               </div>
-              <img src={currentShot.src} alt={currentShot.alt} />
+              <img
+                key={currentShot.id}
+                src={currentShot.src}
+                alt={currentShot.alt}
+                width={1600}
+                height={1000}
+                loading="lazy"
+              />
             </div>
             <div className="shot-caption">
               <h3>{currentShot.title}</h3>
@@ -265,75 +510,114 @@ export function LandingPage() {
           <div className="features-grid">
             <div className="feature-card">
               <span className="feature-icon mint">
-                <CheckCircle2 size={20} />
+                <PawPrint size={20} />
               </span>
-              <h3>Custom Chores & Rewards in £ / p</h3>
+              <h3>A Buddy for every child</h3>
               <p>
-                Pick weekly days, daily habits, or one-off bonus tasks, set any value in pence or
-                pounds, and let weekly chores reset automatically every Monday.
+                50 characters to choose from, each with a home to decorate, outfits to wear and
+                moods that brighten when chores get done.
               </p>
             </div>
             <div className="feature-card">
               <span className="feature-icon amber">
-                <Camera size={20} />
+                <Gift size={20} />
               </span>
-              <h3>Photo Proof & Parent Verification</h3>
+              <h3>Stars, streaks & a Daily Chore Chest</h3>
               <p>
-                Require or allow photo proof per chore. Review submissions, send chores back with a
-                helpful note, or approve in one tap.
+                Stars are pretend rewards for the Star Shop, earned alongside real pocket money.
+                Brothers and sisters can send each other high-fives too.
               </p>
             </div>
             <div className="feature-card">
               <span className="feature-icon pink">
-                <PiggyBank size={20} />
+                <Camera size={20} />
               </span>
-              <h3>Visual Piggy Bank Savings Goals</h3>
+              <h3>Photo proof & parent approval</h3>
               <p>
-                Children create visual targets for toys, outings, or games and track what they’ve
-                saved toward each goal—even after payday.
+                Ask for a photo on any chore. Review it, approve in one tap, or send it back with a
+                helpful note.
               </p>
             </div>
             <div className="feature-card">
               <span className="feature-icon lavender">
-                <CalendarDays size={20} />
+                <Wand2 size={20} />
               </span>
-              <h3>Weekly or Monthly Payday Summaries</h3>
+              <h3>Weekly budget, split for you</h3>
               <p>
-                Choose your household’s payday day and view earned, pending, paid-out, and unpaid
-                balances cleanly for every child.
+                Tell Chorepot how much pocket money each child can earn in a week and it shares the
+                amount across their chores, to the penny.
               </p>
             </div>
             <div className="feature-card">
               <span className="feature-icon peach">
-                <Tablet size={20} />
+                <PiggyBank size={20} />
               </span>
-              <h3>Kid Mode, PIN & Custom Colours</h3>
+              <h3>Savings goals they can see</h3>
               <p>
-                Invite older kids onto their own phone or tablet, or set up younger kids in seconds
-                with Kid Mode, a 4-digit Parent PIN, and their own favourite colour theme.
+                Children set a target for a toy, outing or game and watch the bar fill up as they
+                put money aside.
               </p>
             </div>
             <div className="feature-card">
               <span className="feature-icon mint">
+                <CalendarDays size={20} />
+              </span>
+              <h3>Weekly or monthly payday</h3>
+              <p>
+                Choose your payday and see earned, awaiting approval and owed amounts for every
+                child. Chorepot keeps the tally—you hand over the money.
+              </p>
+            </div>
+            <div className="feature-card">
+              <span className="feature-icon amber">
+                <Tablet size={20} />
+              </span>
+              <h3>Kid Mode on a shared device</h3>
+              <p>
+                Younger children can use your phone or tablet in Kid Mode, with a 4-digit Parent
+                PIN to get back to the grown-up side.
+              </p>
+            </div>
+            <div className="feature-card">
+              <span className="feature-icon pink">
                 <Users size={20} />
               </span>
-              <h3>Co-Parent Support & WhatsApp Invites</h3>
+              <h3>Co-parents & easy invites</h3>
               <p>
-                Invite the other parent so both adults can manage chores and approve tasks—share
-                links straight to WhatsApp, email, or QR.
+                Invite the other parent and older children by link, WhatsApp, email, QR or a short
+                family code.
+              </p>
+            </div>
+            <div className="feature-card">
+              <span className="feature-icon lavender">
+                <ShieldCheck size={20} />
+              </span>
+              <h3>Private to your family</h3>
+              <p>
+                Only the people you invite can see your household. Photos stay in the family, and
+                we never sell your information.
               </p>
             </div>
           </div>
+        </section>
+
+        <section id="pricing" className="landing-section pricing-band">
+          <div className="section-intro">
+            <span className="eyebrow">SIMPLE, HONEST PRICING</span>
+            <h2>Less than a chocolate bar a week</h2>
+            <p>One small price per child, monthly or yearly. Nothing hidden, nothing to upgrade.</p>
+          </div>
+          <PricingCard />
         </section>
 
         {!inApk && (
           <section id="android-app" className="landing-section android-download-band">
             <div className="section-intro">
               <span className="eyebrow">ANDROID PHONES & TABLETS</span>
-              <h2>Download the Chorepot Android app</h2>
+              <h2>Prefer an app on your phone?</h2>
               <p>
-                Put Chorepot straight on your phone and your children’s tablets—complete with Google
-                sign-in, camera photo proof, and live sync.
+                Chorepot works in any web browser, and there’s an Android app for your phone and
+                your children’s tablets.
               </p>
             </div>
             <AndroidDownloadCard showQr />
@@ -344,18 +628,18 @@ export function LandingPage() {
           <div className="cta-banner-inner">
             <div>
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-                <Sparkles size={14} /> PRIVATE FAMILY WORKSPACE
+                <Sparkles size={14} /> LITTLE CHORES. BIG LIFE LESSONS.
               </span>
               <h2>Ready to start your family’s chore pot?</h2>
               <p>
-                Create your account, add your children in under two minutes, and pick starter chores
-                to get going today.
+                Create your account, add your children in about two minutes, and pick a few starter
+                chores to get going today.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Button size="lg" asChild>
                 <Link to="/auth" search={{ signup: "1" }}>
-                  Create your family <ArrowRight size={16} />
+                  Get started free <ArrowRight size={16} />
                 </Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
@@ -363,6 +647,25 @@ export function LandingPage() {
               </Button>
             </div>
           </div>
+
+          <form id="join-code" className="join-strip" onSubmit={joinWithCode}>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <KeyRound size={15} className="text-primary" />
+              Been invited to a family? Enter your invite code
+            </div>
+            <div className="hero-join-row">
+              <Input
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                placeholder="e.g. A1B2C3"
+                maxLength={8}
+                aria-label="Family invite code"
+              />
+              <Button type="submit" variant="secondary">
+                Join family <ArrowRight size={14} />
+              </Button>
+            </div>
+          </form>
         </section>
       </main>
 

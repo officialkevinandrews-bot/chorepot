@@ -2919,6 +2919,319 @@ progress::-webkit-progress-value {
   line-height: 1.6;
   color: var(--muted-foreground);
 }
+.hero-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.hero-points li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-points svg {
+  color: var(--primary);
+}
+.hero-video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 54px oklch(0.35 0.06 45 / 18%);
+}
+.hero-video video,
+.hero-video-poster,
+.hero-video-poster img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.hero-video video {
+  background: var(--foreground);
+}
+.hero-video-poster {
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+}
+.hero-video-poster img {
+  object-fit: cover;
+  object-position: top;
+}
+.hero-video-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklch, var(--foreground) 55%, transparent),
+    transparent 55%
+  );
+}
+.hero-video-play {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 10px 30px color-mix(in oklch, var(--primary) 45%, transparent);
+  transition: scale 0.18s ease;
+}
+.hero-video-poster:hover .hero-video-play,
+.hero-video-poster:focus-visible .hero-video-play {
+  scale: 1.08;
+}
+.hero-video-label {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--primary-foreground);
+}
+.hero-video-caption {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.why-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 22px;
+}
+.why-card {
+  border-radius: 24px;
+  padding: 30px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--soft-shadow);
+}
+.why-card.why-kids {
+  background: var(--child-card-bg);
+  border-color: color-mix(in oklch, var(--primary) 24%, var(--border));
+}
+.why-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  margin-bottom: 18px;
+}
+.why-card h3 svg,
+.why-card li > svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.why-card ul {
+  display: grid;
+  gap: 16px;
+}
+.why-card li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+}
+.why-card li > svg {
+  margin-top: 3px;
+}
+.why-card li strong {
+  font-size: 16px;
+}
+.why-card li p {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+.section-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+}
+.steps-grid.steps-four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.shot-frame img {
+  height: auto;
+}
+.pricing-card {
+  max-width: 520px;
+  margin: 0 auto;
+  background: var(--card);
+  border: 1px solid color-mix(in oklch, var(--primary) 24%, var(--border));
+  border-radius: 26px;
+  padding: 32px;
+  box-shadow: 0 20px 46px oklch(0.35 0.06 45 / 12%);
+}
+.pricing-period {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 24px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.pricing-period button {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pricing-period button.active {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--soft-shadow);
+}
+.pricing-period button span {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--mint);
+  color: var(--primary);
+  white-space: nowrap;
+}
+.pricing-rates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.pricing-rate strong {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--primary);
+}
+.pricing-rate span {
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.pricing-plus {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--muted-foreground);
+}
+.pricing-calc {
+  margin: 24px 0;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--child-card-bg);
+  text-align: center;
+}
+.pricing-calc-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.pricing-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 10px 0 12px;
+}
+.pricing-stepper output {
+  min-width: 36px;
+  font-family: var(--font-heading);
+  font-size: 30px;
+  font-weight: 900;
+}
+.pricing-total {
+  font-size: 16px;
+}
+.pricing-total strong {
+  font-family: var(--font-heading);
+  font-size: 30px;
+  font-weight: 900;
+}
+.pricing-breakdown {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.pricing-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 24px;
+  font-size: 15px;
+}
+.pricing-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.pricing-list svg {
+  color: var(--primary);
+}
+.pricing-note {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.join-strip {
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.join-strip .hero-join-row {
+  margin-top: 0;
+}
+@media (max-width: 1050px) {
+  .steps-grid.steps-four {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .why-grid,
+  .steps-grid.steps-four {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .pricing-card,
+  .why-card {
+    padding: 22px;
+  }
+  .pricing-rate strong {
+    font-size: 30px;
+  }
+}
 .cta-banner {
   max-width: 1200px;
   margin: 0 auto 48px;

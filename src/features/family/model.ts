@@ -71,6 +71,28 @@ export const ANDROID_APK_VERSION = "1.0.8";
 export const SUPPORT_EMAIL = "support@chorepot.co.uk";
 export const SITE_ORIGIN = "https://chorepot.co.uk";
 
+// Parent subscription prices in pence: the first child, then a lower rate for each extra child.
+export type SubscriptionPeriod = "monthly" | "yearly";
+
+export const SUBSCRIPTION_RATES: Record<
+  SubscriptionPeriod,
+  { firstChildPence: number; extraChildPence: number }
+> = {
+  monthly: { firstChildPence: 200, extraChildPence: 100 },
+  yearly: { firstChildPence: 2000, extraChildPence: 1000 },
+};
+
+export function subscriptionPence(childCount: number, period: SubscriptionPeriod): number {
+  const count = Math.max(1, Math.floor(childCount));
+  const rates = SUBSCRIPTION_RATES[period];
+  return rates.firstChildPence + (count - 1) * rates.extraChildPence;
+}
+
+// What paying yearly saves over twelve monthly payments, in pence.
+export function subscriptionYearlySavingPence(childCount: number): number {
+  return subscriptionPence(childCount, "monthly") * 12 - subscriptionPence(childCount, "yearly");
+}
+
 export function androidApkDownloadUrl(origin?: string): string {
   const base = origin ?? (typeof window !== "undefined" ? window.location.origin : SITE_ORIGIN);
   return `${base.replace(/\/+$/, "")}${ANDROID_APK_PATH}`;

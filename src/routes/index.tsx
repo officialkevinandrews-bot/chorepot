@@ -8,19 +8,20 @@ export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
-      { title: "Chorepot | Little chores, big possibilities" },
+      { title: "Chorepot | Chores and pocket money for UK families" },
       {
         name: "description",
         content:
-          "A cheerful family space for chores, pocket money and savings goals in pounds and pence.",
+          "Children tick off chores cheered on by their own Buddy, parents approve with a tap, and pocket money adds up in pounds and pence.",
       },
       {
         property: "og:title",
-        content: "Chorepot | Little chores, big possibilities",
+        content: "Chorepot | Chores done without the nagging",
       },
       {
         property: "og:description",
-        content: "Grow good habits together with family chores, photo proof and pocket money.",
+        content:
+          "Family chores, photo proof, savings goals and a Buddy that cheers children on. From £2 a month.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
