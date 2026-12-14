@@ -135,6 +135,18 @@ describe("chore plan wizard", () => {
     expect(dialog.getByRole("button", { name: /Next/ })).toBeEnabled();
   });
 
+  it("will not add a plan that leaves part of the weekly amount unshared", () => {
+    const dialog = openWizard();
+    answerQuestions(dialog, "3.50");
+
+    const boxes = dialog.getAllByRole("checkbox");
+    for (const box of boxes.slice(1)) fireEvent.click(box);
+    fireEvent.change(dialog.getAllByRole("spinbutton")[0]!, { target: { value: "0.20" } });
+
+    expect(dialog.getByText(/isn’t shared out yet/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: /Add 1 chore/ })).toBeDisabled();
+  });
+
   it("will not add a plan that goes over the weekly amount", () => {
     const dialog = openWizard();
     answerQuestions(dialog, "3.50");

@@ -205,7 +205,10 @@ export function ChorePlanWizard({
           ? washingUp !== null && hasOutdoorSpace !== null
           : step === 3
             ? weekdayPace !== null
-            : chosen.length > 0 && priced.overBudgetPence === 0 && unpaidCount === 0;
+            : chosen.length > 0 &&
+              priced.overBudgetPence === 0 &&
+              priced.unallocatedPence === 0 &&
+              unpaidCount === 0;
 
   function togglePet(pet: PetKind) {
     setPets((prev) => {
@@ -537,12 +540,15 @@ export function ChorePlanWizard({
                     {childName}’s list; these new chores add {money(priced.planWeeklyPence)}.
                   </p>
                 )}
-                {priced.unallocatedPence > 0 && priced.overBudgetPence === 0 && chosen.length > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {money(priced.unallocatedPence)} of the weekly pocket money isn’t shared out.
-                  </p>
-                )}
               </div>
+
+              {priced.unallocatedPence > 0 && priced.overBudgetPence === 0 && chosen.length > 0 && (
+                <div className="over-budget-warning text-sm">
+                  {money(priced.unallocatedPence)} of {childName}’s weekly pocket money isn’t
+                  shared out yet. Raise an amount, reset one you typed, tick another chore, or go
+                  back and lower the total.
+                </div>
+              )}
 
               {priced.overBudgetPence > 0 && (
                 <div className="over-budget-warning text-sm">

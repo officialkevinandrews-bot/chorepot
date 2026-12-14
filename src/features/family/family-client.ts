@@ -2373,8 +2373,17 @@ export async function executeFamilyAction(
     if (planChores.length === 0) throw new Error("Pick at least one chore to add");
     const weeklyBudgetPence = Math.round(Number(payload["weeklyBudgetPence"] ?? 0));
 
+    // A retry after a half-saved plan must not add the same chores twice.
+    const latest = await loadFamilyFromSupabase(supabase, family.userId);
+    const alreadyOnList = new Set(
+      (latest ?? family).state.chores
+        .filter((c) => c.childId === childId)
+        .map((c) => c.title.trim().toLowerCase()),
+    );
+
     const nextCustomChores: Chore[] = [...customChores];
     for (const planChore of planChores) {
+      if (alreadyOnList.has(String(planChore["title"] ?? "").trim().toLowerCase())) continue;
       const chorePayload = { ...planChore, childId };
       if (realChildIds.has(childId)) {
         const { error } = await supabase.rpc("family_action", {
