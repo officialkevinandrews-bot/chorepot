@@ -22,8 +22,26 @@ export function isChildThemeColor(value: unknown): value is ChildThemeColor {
   return typeof value === "string" && CHILD_THEMES.some((item) => item.id === value);
 }
 
+export function isRunningInPlayStoreApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const ua = navigator.userAgent || "";
+    if (ua.includes("ChorepotPlayApp")) return true;
+    const bridge = (
+      window as unknown as {
+        ChorepotBilling?: { isAvailable?: () => boolean };
+      }
+    ).ChorepotBilling;
+    if (typeof bridge?.isAvailable === "function" && bridge.isAvailable()) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function isRunningInApk(): boolean {
   if (typeof window === "undefined") return false;
+  if (isRunningInPlayStoreApp()) return true;
   try {
     const cap = (
       window as unknown as {
@@ -38,7 +56,9 @@ export function isRunningInApk(): boolean {
     }
     if (sessionStorage.getItem("chorepot-apk") === "1") return true;
     const ua = navigator.userAgent || "";
-    if (ua.includes("ChorepotAPK") || ua.includes("; wv)")) return true;
+    if (ua.includes("ChorepotAPK") || ua.includes("ChorepotPlayApp") || ua.includes("; wv)")) {
+      return true;
+    }
   } catch {
     return false;
   }
@@ -65,14 +85,22 @@ export function tryNativeAndroidShare(title: string, text: string, url: string):
 }
 
 export const ANDROID_APK_PATH = "/downloads/chorepot.apk";
-export const ANDROID_APK_FILENAME = "Chorepot-v1.0.10.apk";
-export const ANDROID_APK_VERSION = "1.0.10";
+export const ANDROID_APK_FILENAME = "Chorepot-v1.1.0.apk";
+export const ANDROID_APK_VERSION = "1.1.0";
 
+export const DEVELOPER_NAME = "Hyper Toad Development";
 export const SUPPORT_EMAIL = "support@chorepot.co.uk";
 export const SITE_ORIGIN = "https://chorepot.co.uk";
+export const GOOGLE_PLAY_STORE_URL =
+  "https://play.google.com/store/apps/details?id=app.chorepot.family";
 
-// Parent subscription prices in pence: the first child, then a lower rate for each extra child.
+// Parent subscription prices in pence: the first child, then a lower rate for each extra child,
+// capped at 5+ children (£6/mo or £60/yr maximum for any family size).
 export type SubscriptionPeriod = "monthly" | "yearly";
+
+export const TRIAL_DAYS = 14;
+export const MAX_BILLED_CHILDREN = 5;
+export const PLAY_SUBSCRIPTION_PRODUCT_ID = "chorepot_family";
 
 export const SUBSCRIPTION_RATES: Record<
   SubscriptionPeriod,
@@ -82,15 +110,181 @@ export const SUBSCRIPTION_RATES: Record<
   yearly: { firstChildPence: 2000, extraChildPence: 1000 },
 };
 
+export function billedChildTier(childCount: number): 1 | 2 | 3 | 4 | 5 {
+  const n = Math.max(1, Math.floor(Number.isFinite(childCount) ? childCount : 1));
+  return Math.min(MAX_BILLED_CHILDREN, n) as 1 | 2 | 3 | 4 | 5;
+}
+
 export function subscriptionPence(childCount: number, period: SubscriptionPeriod): number {
-  const count = Math.max(1, Math.floor(childCount));
+  const tier = billedChildTier(childCount);
   const rates = SUBSCRIPTION_RATES[period];
-  return rates.firstChildPence + (count - 1) * rates.extraChildPence;
+  return rates.firstChildPence + (tier - 1) * rates.extraChildPence;
 }
 
 // What paying yearly saves over twelve monthly payments, in pence.
 export function subscriptionYearlySavingPence(childCount: number): number {
   return subscriptionPence(childCount, "monthly") * 12 - subscriptionPence(childCount, "yearly");
+}
+
+export function playBasePlanIdFor(childCount: number, period: SubscriptionPeriod): string {
+  const tier = billedChildTier(childCount);
+  const tierKey = tier >= MAX_BILLED_CHILDREN ? "5plus" : String(tier);
+  return `child-${tierKey}-${period}`;
+}
+
+export function tierLabelFor(tier: number): string {
+  const clamped = billedChildTier(tier);
+  if (clamped === 1) return "1 child";
+  if (clamped >= MAX_BILLED_CHILDREN) return "5+ children (Big Family cap)";
+  return `${clamped} children`;
+}
+
+export type SubscriptionStatus =
+  "trialing" | "active" | "past_due" | "canceled" | "expired" | "founder_free";
+
+export type SubscriptionProvider = "trial" | "stripe" | "google_play" | "founder";
+
+export type HouseholdSubscription = {
+  householdId: string;
+  status: SubscriptionStatus;
+  provider: SubscriptionProvider;
+  billingPeriod: SubscriptionPeriod | null;
+  licensedChildren: number;
+  trialStartsAt: string | null;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  isFounderFree: boolean;
+  compedNote?: string | null;
+  googlePlayPurchaseToken?: string | null;
+  googlePlayBasePlanId?: string | null;
+  updatedAt?: string | null;
+};
+
+export type SubscriptionEntitlement = {
+  mode: "pre_billing" | "founder_free" | "trialing" | "active" | "expired";
+  hasFullAccess: boolean;
+  isReadOnly: boolean;
+  isFounderFree: boolean;
+  isTrialing: boolean;
+  trialDaysLeft: number;
+  requiredTier: 1 | 2 | 3 | 4 | 5;
+  licensedTier: number;
+  needsSeatUpgrade: boolean;
+  provider: SubscriptionProvider | null;
+  billingPeriod: SubscriptionPeriod | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+};
+
+const MS_PER_DAY = 86_400_000;
+
+export function resolveSubscriptionEntitlement(
+  sub: HouseholdSubscription | null | undefined,
+  activeChildCount: number,
+  nowMs = Date.now(),
+): SubscriptionEntitlement {
+  const requiredTier = billedChildTier(activeChildCount);
+
+  // Before the household_subscriptions table is migrated, keep everything accessible cleanly.
+  if (!sub) {
+    return {
+      mode: "pre_billing",
+      hasFullAccess: true,
+      isReadOnly: false,
+      isFounderFree: false,
+      isTrialing: false,
+      trialDaysLeft: 0,
+      requiredTier,
+      licensedTier: MAX_BILLED_CHILDREN,
+      needsSeatUpgrade: false,
+      provider: null,
+      billingPeriod: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+    };
+  }
+
+  if (sub.isFounderFree || sub.status === "founder_free") {
+    return {
+      mode: "founder_free",
+      hasFullAccess: true,
+      isReadOnly: false,
+      isFounderFree: true,
+      isTrialing: false,
+      trialDaysLeft: 0,
+      requiredTier,
+      licensedTier: MAX_BILLED_CHILDREN,
+      needsSeatUpgrade: false,
+      provider: "founder",
+      billingPeriod: sub.billingPeriod,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+    };
+  }
+
+  const periodEndMs = sub.currentPeriodEnd ? Date.parse(sub.currentPeriodEnd) : Number.NaN;
+  const trialEndMs = sub.trialEndsAt ? Date.parse(sub.trialEndsAt) : Number.NaN;
+  const licensedTier = Math.max(
+    1,
+    Math.min(MAX_BILLED_CHILDREN, Math.floor(sub.licensedChildren || 1)),
+  );
+
+  if (
+    (sub.status === "active" || sub.status === "past_due") &&
+    (Number.isNaN(periodEndMs) || periodEndMs > nowMs)
+  ) {
+    return {
+      mode: "active",
+      hasFullAccess: true,
+      isReadOnly: false,
+      isFounderFree: false,
+      isTrialing: false,
+      trialDaysLeft: 0,
+      requiredTier,
+      licensedTier,
+      needsSeatUpgrade: requiredTier > licensedTier,
+      provider: sub.provider,
+      billingPeriod: sub.billingPeriod,
+      currentPeriodEnd: sub.currentPeriodEnd,
+      cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+    };
+  }
+
+  if (sub.status === "trialing" && !Number.isNaN(trialEndMs) && trialEndMs > nowMs) {
+    const trialDaysLeft = Math.max(1, Math.ceil((trialEndMs - nowMs) / MS_PER_DAY));
+    return {
+      mode: "trialing",
+      hasFullAccess: true,
+      isReadOnly: false,
+      isFounderFree: false,
+      isTrialing: true,
+      trialDaysLeft,
+      requiredTier,
+      licensedTier: MAX_BILLED_CHILDREN,
+      needsSeatUpgrade: false,
+      provider: "trial",
+      billingPeriod: null,
+      currentPeriodEnd: sub.trialEndsAt,
+      cancelAtPeriodEnd: false,
+    };
+  }
+
+  return {
+    mode: "expired",
+    hasFullAccess: false,
+    isReadOnly: true,
+    isFounderFree: false,
+    isTrialing: false,
+    trialDaysLeft: 0,
+    requiredTier,
+    licensedTier,
+    needsSeatUpgrade: false,
+    provider: sub.provider,
+    billingPeriod: sub.billingPeriod,
+    currentPeriodEnd: sub.currentPeriodEnd ?? sub.trialEndsAt,
+    cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+  };
 }
 
 export function androidApkDownloadUrl(origin?: string): string {
@@ -1654,6 +1848,7 @@ export type Family = {
   config?: HouseholdConfig;
   preferences?: MemberPreferences;
   buddies?: Record<string, BuddyState>;
+  subscription?: HouseholdSubscription | null;
 };
 
 export type WeeklySummary = {

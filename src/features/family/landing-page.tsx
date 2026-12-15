@@ -34,8 +34,12 @@ import {
 import {
   ANDROID_APK_FILENAME,
   ANDROID_APK_PATH,
+  DEVELOPER_NAME,
+  MAX_BILLED_CHILDREN,
   SUBSCRIPTION_RATES,
   SUPPORT_EMAIL,
+  TRIAL_DAYS,
+  billedChildTier,
   isRunningInApk,
   money,
   subscriptionPence,
@@ -239,7 +243,9 @@ function PricingCard() {
         <p className="pricing-breakdown" data-testid="pricing-breakdown">
           {extra === 0
             ? "One child"
-            : `First child ${money(rates.firstChildPence)} + ${extra} extra × ${money(rates.extraChildPence)}`}
+            : childCount > MAX_BILLED_CHILDREN
+              ? `Big Family cap (${MAX_BILLED_CHILDREN}+ children max ${money(subscriptionPence(MAX_BILLED_CHILDREN, period))} ${unit})`
+              : `First child ${money(rates.firstChildPence)} + ${billedChildTier(childCount) - 1} extra × ${money(rates.extraChildPence)}`}
           {period === "yearly"
             ? ` · saves ${money(subscriptionYearlySavingPence(childCount))} a year`
             : ` · or ${money(subscriptionPence(childCount, "yearly"))} a year`}
@@ -248,23 +254,25 @@ function PricingCard() {
 
       <ul className="pricing-list">
         <li>
-          <Check size={16} /> Everything included—no extras to unlock
+          <Check size={16} /> {TRIAL_DAYS}-day full-access free trial — no card required upfront
         </li>
         <li>
-          <Check size={16} /> Parents and co-parents are never charged for
+          <Check size={16} /> Everything included — capped at{" "}
+          {money(subscriptionPence(MAX_BILLED_CHILDREN, "monthly"))}/mo or{" "}
+          {money(subscriptionPence(MAX_BILLED_CHILDREN, "yearly"))}/yr for 5+ children
         </li>
         <li>
-          <Check size={16} /> No adverts, for you or your children
+          <Check size={16} /> Parents and co-parents are always free · zero adverts
         </li>
       </ul>
 
       <Button size="lg" asChild className="w-full">
         <Link to="/auth" search={{ signup: "1" }}>
-          Get started free <ArrowRight size={16} />
+          Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
         </Link>
       </Button>
       <p className="pricing-note">
-        Subscriptions haven’t started yet—creating your family account today is free.
+        No card needed to try Chorepot with your family. Cancel anytime.
       </p>
     </div>
   );
@@ -273,7 +281,7 @@ function PricingCard() {
 export function LandingPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [activeShot, setActiveShot] = useState<string>("parent");
-  const [inApk, setInApk] = useState(false);
+  const [inApk, setInApk] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -425,8 +433,8 @@ export function LandingPage() {
               <span className="step-num">1</span>
               <h3>Set up your family & chores</h3>
               <p>
-                Add your children and pick from 80 starter chores or write your own, each with a
-                day of the week and a reward in £ and p.
+                Add your children and pick from 80 starter chores or write your own, each with a day
+                of the week and a reward in £ and p.
               </p>
             </article>
             <article className="step-card">
@@ -574,8 +582,8 @@ export function LandingPage() {
               </span>
               <h3>Kid Mode on a shared device</h3>
               <p>
-                Younger children can use your phone or tablet in Kid Mode, with a 4-digit Parent
-                PIN to get back to the grown-up side.
+                Younger children can use your phone or tablet in Kid Mode, with a 4-digit Parent PIN
+                to get back to the grown-up side.
               </p>
             </div>
             <div className="feature-card">
@@ -594,8 +602,8 @@ export function LandingPage() {
               </span>
               <h3>Private to your family</h3>
               <p>
-                Only the people you invite can see your household. Photos stay in the family, and
-                we never sell your information.
+                Only the people you invite can see your household. Photos stay in the family, and we
+                never sell your information.
               </p>
             </div>
           </div>
@@ -745,13 +753,22 @@ export function LandingPage() {
               </div>
             </DialogContent>
           </Dialog>
+          <Link to="/privacy" className="font-semibold hover:text-primary hover:underline">
+            Privacy Policy
+          </Link>
+          <Link to="/terms" className="font-semibold hover:text-primary hover:underline">
+            Terms
+          </Link>
+          <Link to="/delete-account" className="font-semibold hover:text-primary hover:underline">
+            Delete account
+          </Link>
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
             className="font-semibold text-primary hover:underline"
           >
             {SUPPORT_EMAIL}
           </a>
-          <span>All amounts in GBP (£/p)</span>
+          <span>{DEVELOPER_NAME} · All amounts in GBP (£/p)</span>
         </div>
       </footer>
     </div>

@@ -18,9 +18,23 @@ android {
   defaultConfig {
     applicationId = "app.chorepot.family"
     minSdk = 26
-    targetSdk = 35
-    versionCode = 11
-    versionName = "1.0.10"
+    targetSdk = 36
+    versionCode = 12
+    versionName = "1.1.0"
+  }
+
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("play") {
+      dimension = "distribution"
+      buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "true")
+      buildConfigField("String", "USER_AGENT_TAG", "\"ChorepotPlayApp\"")
+    }
+    create("direct") {
+      dimension = "distribution"
+      buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
+      buildConfigField("String", "USER_AGENT_TAG", "\"ChorepotAPK\"")
+    }
   }
 
   signingConfigs {
@@ -53,7 +67,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 
@@ -74,8 +88,10 @@ dependencies {
 
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.browser)
+  implementation(libs.androidx.fragment.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.play.billing.ktx)
 
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)

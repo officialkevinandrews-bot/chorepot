@@ -17,12 +17,13 @@ object ChorepotUrls {
     const val START_URL = "$BASE_URL/dashboard"
     const val APP_HOST = "chorepot.co.uk"
     const val CUSTOM_UA_TAG = "ChorepotAPK"
+    const val PLAY_UA_TAG = "ChorepotPlayApp"
     const val OAUTH_CALLBACK_SCHEME = "chorepot"
     const val OAUTH_CALLBACK_HOST = "oauth-callback"
 
     private val appHosts = setOf(APP_HOST, "www.$APP_HOST")
     private val externalSchemes = setOf("mailto", "tel", "sms", "whatsapp", "intent")
-    private val externalAppHosts = setOf("wa.me", "api.whatsapp.com", "chat.whatsapp.com")
+    private val externalAppHosts = setOf("wa.me", "api.whatsapp.com", "chat.whatsapp.com", "play.google.com")
 
     fun classifyNavigation(rawUrl: String): NavigationTarget {
         if (rawUrl.isBlank()) return NavigationTarget.IN_APP

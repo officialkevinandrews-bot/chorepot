@@ -23,15 +23,17 @@ export function AndroidDownloadCard({
   title?: string;
   description?: string;
 }) {
-  const [inApk, setInApk] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [inApk, setInApk] = useState(true);
   const [downloadUrl, setDownloadUrl] = useState(() => androidApkDownloadUrl(SITE_ORIGIN));
 
   useEffect(() => {
     setInApk(isRunningInApk());
     setDownloadUrl(androidApkDownloadUrl(window.location.origin));
+    setReady(true);
   }, []);
 
-  if (inApk) return null;
+  if (!ready || inApk) return null;
 
   function copyLink() {
     if (typeof navigator === "undefined" || !navigator.clipboard) return;

@@ -54,6 +54,11 @@ import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/integrations/supabase/client";
 import { executeFamilyAction, resolveProofUrl, uploadOrEncodePhotoProof } from "./family-client";
+import {
+  ParentAccountDeletionSection,
+  ParentBillingPanel,
+  SubscriptionStatusBanner,
+} from "./billing-panel";
 import { enablePush } from "./push";
 import {
   CHILD_THEMES,
@@ -68,6 +73,7 @@ import {
   resolveChorePriority,
   choreEmojiValueForKey,
   isRunningInApk,
+  resolveSubscriptionEntitlement,
   SUPPORT_EMAIL,
   tryNativeAndroidShare,
   money,
@@ -252,6 +258,10 @@ export function Dashboard({
   const [paydayFreq, setPaydayFreq] = useState<"weekly" | "monthly">("weekly");
   const [paydayDay, setPaydayDay] = useState<number>(4);
   const [settingsPin, setSettingsPin] = useState("");
+  const [parentGateQuestion, setParentGateQuestion] = useState<{ a: number; b: number }>({
+    a: 7,
+    b: 6,
+  });
 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -353,7 +363,31 @@ export function Dashboard({
 
   useEffect(() => {
     setIsApk(isRunningInApk());
-  }, []);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const billing = params.get("billing");
+      if (billing === "success") {
+        toast.success("Welcome to Chorepot! Your family subscription is now active.");
+        onRefresh?.();
+        params.delete("billing");
+        const clean = params.toString();
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${clean ? `?${clean}` : ""}`,
+        );
+      } else if (billing === "cancelled") {
+        toast.message("Checkout cancelled — your family data is untouched.");
+        params.delete("billing");
+        const clean = params.toString();
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${clean ? `?${clean}` : ""}`,
+        );
+      }
+    }
+  }, [onRefresh]);
 
   useEffect(() => {
     if (typeof window === "undefined" || data.role === "child") return;
@@ -388,16 +422,14 @@ export function Dashboard({
 
   function handleModeChange(nextId: string) {
     if (nextId === "") {
-      if (data.config?.parentPin) {
-        setPinInput("");
-        setModal("unlock_pin");
-      } else {
-        setKidModeChildId("");
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("chorepot-kid-mode");
-        }
-        setView("Overview");
+      setPinInput("");
+      if (!data.config?.parentPin) {
+        setParentGateQuestion({
+          a: 6 + Math.floor(Math.random() * 4),
+          b: 4 + Math.floor(Math.random() * 6),
+        });
       }
+      setModal("unlock_pin");
     } else {
       setKidModeChildId(nextId);
       if (typeof window !== "undefined") {
@@ -555,7 +587,24 @@ export function Dashboard({
     }
   }
 
+  const subscriptionEntitlement = resolveSubscriptionEntitlement(
+    data.subscription,
+    children.length,
+  );
+
   async function act(action: string, payload: Record<string, unknown>): Promise<boolean> {
+    if (
+      subscriptionEntitlement.isReadOnly &&
+      !["profile", "clear_notifications"].includes(action)
+    ) {
+      toast.error(
+        "Your 14-day free trial has ended. Subscribe in Parent Settings to make changes—all balances and Buddies are safely saved.",
+      );
+      if (!isChild && !inKidMode) {
+        open("settings");
+      }
+      return false;
+    }
     setBusy(true);
     const approvedChore =
       action === "approve"
@@ -741,7 +790,10 @@ export function Dashboard({
     const value = (key: string) => String(f.get(key) ?? "");
 
     if (modal === "unlock_pin") {
-      if (pinInput === (data.config?.parentPin ?? "")) {
+      const expected = data.config?.parentPin
+        ? data.config.parentPin
+        : String(parentGateQuestion.a * parentGateQuestion.b);
+      if (pinInput.trim() === expected) {
         setKidModeChildId("");
         if (typeof window !== "undefined") {
           localStorage.removeItem("chorepot-kid-mode");
@@ -750,7 +802,7 @@ export function Dashboard({
         setView("Overview");
         toast.success("Back in Parent view");
       } else {
-        toast.error("Incorrect Parent PIN");
+        toast.error(data.config?.parentPin ? "Incorrect Parent PIN" : "Not quite — try again");
       }
       return;
     }
@@ -1370,6 +1422,14 @@ export function Dashboard({
         </header>
 
         <main className={`dashboard ${isBuddyStudio ? "is-buddy-studio-main" : ""}`.trim()}>
+          {!isChild && !inKidMode && !isBuddyStudio && (
+            <SubscriptionStatusBanner
+              subscription={data.subscription}
+              childCount={children.length}
+              onOpenBilling={() => open("settings")}
+            />
+          )}
+
           {inKidMode && (
             <div className={`kid-mode-banner ${isBuddyStudio ? "is-compact-studio" : ""}`.trim()}>
               <span>
@@ -2703,14 +2763,20 @@ export function Dashboard({
           }
         >
           <DialogHeader>
-            <DialogTitle>{modalTitles[modal ?? ""] ?? ""}</DialogTitle>
+            <DialogTitle>
+              {modal === "unlock_pin" && !data.config?.parentPin
+                ? "Grown-up check"
+                : (modalTitles[modal ?? ""] ?? "")}
+            </DialogTitle>
             <DialogDescription>
               {modal === "invite"
                 ? "Add a child directly for Kid Mode, or create an invite link for their own device."
                 : modal === "complete"
                   ? "Your parent will give it a thumbs up before you earn your pocket money."
                   : modal === "unlock_pin"
-                    ? "Enter your 4-digit Parent PIN to return to Parent view."
+                    ? data.config?.parentPin
+                      ? "Enter your 4-digit Parent PIN to return to Parent view."
+                      : "Quick grown-up check before leaving Kid Mode."
                     : modal === "clear_chores"
                       ? "This can’t be undone, so check before you confirm."
                       : modal === "budget_split"
@@ -2722,19 +2788,34 @@ export function Dashboard({
           <form onSubmit={submit} className="dialog-form">
             {modal === "unlock_pin" && (
               <>
-                <label>
-                  4-digit Parent PIN
-                  <Input
-                    inputMode="numeric"
-                    type="password"
-                    maxLength={4}
-                    required
-                    autoFocus
-                    placeholder="••••"
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  />
-                </label>
+                {data.config?.parentPin ? (
+                  <label>
+                    4-digit Parent PIN
+                    <Input
+                      inputMode="numeric"
+                      type="password"
+                      maxLength={4}
+                      required
+                      autoFocus
+                      placeholder="••••"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    />
+                  </label>
+                ) : (
+                  <label>
+                    What is {parentGateQuestion.a} × {parentGateQuestion.b}?
+                    <Input
+                      inputMode="numeric"
+                      maxLength={3}
+                      required
+                      autoFocus
+                      placeholder="Type the answer"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                    />
+                  </label>
+                )}
                 <Button>
                   <Lock size={14} /> Unlock Parent view
                 </Button>
@@ -4283,15 +4364,27 @@ export function Dashboard({
                 )}
                 <Button disabled={busy}>Save profile</Button>
                 {!isChild && (
-                  <p className="text-sm text-muted-foreground">
-                    Need a hand? Email{" "}
-                    <a
-                      className="font-semibold text-primary underline"
-                      href={`mailto:${SUPPORT_EMAIL}`}
-                    >
-                      {SUPPORT_EMAIL}
-                    </a>
-                  </p>
+                  <>
+                    <ParentBillingPanel
+                      householdId={data.id}
+                      subscription={data.subscription}
+                      childCount={children.length}
+                      onSubscriptionChanged={() => {
+                        onRefresh?.();
+                        void queryClient.invalidateQueries({ queryKey: ["family"] });
+                      }}
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Need a hand? Email{" "}
+                      <a
+                        className="font-semibold text-primary underline"
+                        href={`mailto:${SUPPORT_EMAIL}`}
+                      >
+                        {SUPPORT_EMAIL}
+                      </a>
+                    </p>
+                    <ParentAccountDeletionSection householdId={data.id} />
+                  </>
                 )}
                 {!isApk && (
                   <>

@@ -443,6 +443,17 @@ export function AuthScreen({
               {SUPPORT_EMAIL}
             </a>
           </p>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-3 text-[11px] text-muted-foreground">
+            <Link to="/privacy" className="underline hover:text-primary">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="underline hover:text-primary">
+              Terms of Service
+            </Link>
+            <Link to="/delete-account" className="underline hover:text-primary">
+              Delete account
+            </Link>
+          </p>
         </section>
       </div>
     </main>

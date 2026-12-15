@@ -5,9 +5,9 @@ import { routeTree } from "@/routeTree.gen";
 import { isSitemapRouteIncluded, sitemapStaticPaths, sitemapXML } from "@/lib/sitemap";
 
 describe("Public sitemap", () => {
-  it("includes the public home page without private dashboards or auth flows", () => {
+  it("includes public pages without private dashboards or auth flows", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
-    expect(sitemapStaticPaths(router)).toEqual(["/"]);
+    expect(sitemapStaticPaths(router)).toEqual(["/", "/delete-account", "/privacy", "/terms"]);
     expect(isSitemapRouteIncluded(router.routesById["/auth"])).toBe(false);
     expect(isSitemapRouteIncluded(router.routesById["/reset-password"])).toBe(false);
     expect(isSitemapRouteIncluded(router.routesById["/_authenticated/dashboard"])).toBe(false);
@@ -15,9 +15,19 @@ describe("Public sitemap", () => {
 
   it("prevents a child route from overriding an excluded private subtree", () => {
     const root = createRootRoute({ staticData: { sitemap: false } });
-    const privateLayout = createRoute({ getParentRoute: () => root, path: "private", staticData: { sitemap: "exclude-subtree" } });
-    const child = createRoute({ getParentRoute: () => privateLayout, path: "child", staticData: { sitemap: true } });
-    const router = createRouter({ routeTree: root.addChildren([privateLayout.addChildren([child])]) });
+    const privateLayout = createRoute({
+      getParentRoute: () => root,
+      path: "private",
+      staticData: { sitemap: "exclude-subtree" },
+    });
+    const child = createRoute({
+      getParentRoute: () => privateLayout,
+      path: "child",
+      staticData: { sitemap: true },
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([privateLayout.addChildren([child])]),
+    });
     expect(isSitemapRouteIncluded(router.routesById[child.id])).toBe(false);
     expect(sitemapStaticPaths(router)).toEqual([]);
   });
@@ -30,6 +40,8 @@ describe("Public sitemap", () => {
   });
 
   it("rejects paths that could point outside the public site", () => {
-    expect(() => sitemapXML("https://chorepot.co.uk", [{ path: "//other.example/" }])).toThrow("Invalid sitemap path");
+    expect(() => sitemapXML("https://chorepot.co.uk", [{ path: "//other.example/" }])).toThrow(
+      "Invalid sitemap path",
+    );
   });
 });

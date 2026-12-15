@@ -76,6 +76,7 @@ private val ChorepotSlate = Color(0xFF52605B)
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var pendingRedirectUrl: String? = null
+    private var playBillingManager: PlayBillingManager? = null
 
     private var hasLoadedOnce by mutableStateOf(false)
     private var isPageLoading by mutableStateOf(true)
@@ -177,6 +178,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        playBillingManager?.destroy()
+        playBillingManager = null
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
         webView?.destroy()
@@ -258,7 +261,7 @@ class MainActivity : ComponentActivity() {
                 useWideViewPort = true
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                userAgentString = "$userAgentString ${ChorepotUrls.CUSTOM_UA_TAG}"
+                userAgentString = "$userAgentString ${BuildConfig.USER_AGENT_TAG}"
             }
 
             CookieManager.getInstance().apply {
@@ -267,6 +270,10 @@ class MainActivity : ComponentActivity() {
             }
 
             addJavascriptInterface(AndroidJsBridge(), "ChorepotAndroid")
+            if (BuildConfig.IS_PLAY_STORE_BUILD) {
+                playBillingManager = PlayBillingManager(this@MainActivity) { webView }
+                addJavascriptInterface(PlayBillingJsBridge(), "ChorepotBilling")
+            }
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -480,6 +487,43 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this@MainActivity, "No sharing app found.", Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    inner class PlayBillingJsBridge {
+        @JavascriptInterface
+        fun isAvailable(): Boolean = BuildConfig.IS_PLAY_STORE_BUILD && playBillingManager != null
+
+        @JavascriptInterface
+        fun queryPlans(callbackId: String) {
+            playBillingManager?.queryPlans(callbackId)
+        }
+
+        @JavascriptInterface
+        fun purchase(
+            callbackId: String,
+            productId: String,
+            basePlanId: String,
+            householdId: String,
+            existingPurchaseToken: String,
+        ) {
+            playBillingManager?.launchPurchase(
+                callbackId = callbackId,
+                productId = productId,
+                basePlanId = basePlanId,
+                householdId = householdId,
+                existingPurchaseToken = existingPurchaseToken,
+            )
+        }
+
+        @JavascriptInterface
+        fun restore(callbackId: String) {
+            playBillingManager?.restorePurchases(callbackId)
+        }
+
+        @JavascriptInterface
+        fun openManageSubscriptions(productId: String) {
+            playBillingManager?.openManageSubscriptions(productId)
         }
     }
 }

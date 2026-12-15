@@ -56,6 +56,7 @@ import {
   type BuddyState,
 } from "./buddy";
 import { notifyHouseholdPush } from "./family.functions";
+import { fetchHouseholdSubscription } from "./billing-client";
 
 function asRecord(value: unknown): Record<string, unknown> {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -523,6 +524,8 @@ export async function loadFamilyFromSupabase(
     ...(latestConfig?.updatedAt ? { updatedAt: latestConfig.updatedAt } : {}),
   };
 
+  const subscription = await fetchHouseholdSubscription(household.id);
+
   return {
     id: household.id,
     name: household.name,
@@ -533,6 +536,7 @@ export async function loadFamilyFromSupabase(
     config: householdConfig,
     preferences: myPreferences,
     buddies: mergedBuddies,
+    subscription,
     state: {
       chores: mergedChores,
       goals: mergedGoals,
