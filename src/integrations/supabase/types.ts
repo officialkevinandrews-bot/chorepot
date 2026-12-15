@@ -50,6 +50,72 @@ export type Database = {
           },
         ]
       }
+      household_subscriptions: {
+        Row: {
+          billing_period: string | null
+          cancel_at_period_end: boolean
+          comped_note: string | null
+          current_period_end: string | null
+          google_play_base_plan_id: string | null
+          google_play_purchase_token: string | null
+          household_id: string
+          is_founder_free: boolean
+          licensed_children: number
+          provider: string
+          status: string
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          trial_ends_at: string
+          trial_starts_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          billing_period?: string | null
+          cancel_at_period_end?: boolean
+          comped_note?: string | null
+          current_period_end?: string | null
+          google_play_base_plan_id?: string | null
+          google_play_purchase_token?: string | null
+          household_id: string
+          is_founder_free?: boolean
+          licensed_children?: number
+          provider?: string
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string
+          trial_starts_at?: string
+          updated_at?: string
+        }
+        Update: {
+          billing_period?: string | null
+          cancel_at_period_end?: boolean
+          comped_note?: string | null
+          current_period_end?: string | null
+          google_play_base_plan_id?: string | null
+          google_play_purchase_token?: string | null
+          household_id?: string
+          is_founder_free?: boolean
+          licensed_children?: number
+          provider?: string
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          trial_ends_at?: string
+          trial_starts_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "household_subscriptions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: true
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       households: {
         Row: {
           code: string

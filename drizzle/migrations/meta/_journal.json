@@ -8,6 +8,13 @@
       "when": 1795086234312,
       "tag": "0000_family_chorepot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797374155584,
+      "tag": "0001_household_subscriptions",
+      "breakpoints": true
     }
   ]
 }

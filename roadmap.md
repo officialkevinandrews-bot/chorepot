@@ -1,4 +1,6 @@
 # Family chore app
+- [x] Family subscription record with automatic 14-day trial; self-service account and family deletion
+- [ ] Payments: Stripe checkout/portal and Google Play purchase verification are called by the app but not built yet — trials cannot convert to paid until they are
 - [x] Landing page plays walkthrough Version 3 (2:32) with a new cover image; needs publishing to reach chorepot.co.uk
 - [x] Parent-focused portrait reel: review cut (version 2, 34s) delivered for approval; not yet posted anywhere
 - [x] Walkthrough video Version 3: review cut delivered with the Version 2 look, chore plan wizard, remove-all/replace chores and Barry Blue Shark's fitted wearables; website stays on Version 2 pending approval

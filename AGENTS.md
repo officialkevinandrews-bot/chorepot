@@ -40,3 +40,5 @@ use the editor.
 - Landing page media (walkthrough video, app screenshots) are CDN assets referenced through src/assets/*.asset.json pointers, keeping binaries out of the repository.
 - Suggested chore plans come only from the rule-based library in src/features/family/chore-plan.ts (no model calls) and are priced through calculateChildBudgetSplit, so a plan's total and the auto-split budget can never disagree.
 - Clearing a chore list goes through clearChoreList in src/features/family/model.ts; chores flagged `removed` stay in family state only for approval, and screens read chores through activeChores, so a cleared chore never reappears on a schedule or in a budget.
+- Account and household deletion runs only through the deleteAccount server function (src/features/family/account.functions.ts → account.server.ts), with the household-removal rule in account-deletion.ts; new backend logic is server functions, not edge functions, per the platform's stack rule.
+- household_subscriptions is written only by the server (service role) and the household-insert trigger; clients read it, so entitlement can't be forged.

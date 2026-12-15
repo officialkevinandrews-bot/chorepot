@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
+import { deleteAccount } from "./account.functions";
 import {
   PLAY_SUBSCRIPTION_PRODUCT_ID,
+  SUPPORT_EMAIL,
   billedChildTier,
   isRunningInPlayStoreApp,
   playBasePlanIdFor,
@@ -396,22 +398,16 @@ export async function requestAccountDeletion(params: {
   householdId?: string;
   deleteHousehold?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
-  const { data, error } = await supabase.functions.invoke("delete-account", {
-    body: {
-      householdId: params.householdId ?? null,
-      deleteHousehold: Boolean(params.deleteHousehold),
-    },
-  });
-  if (error) {
+  try {
+    await deleteAccount({ data: { deleteHousehold: Boolean(params.deleteHousehold) } });
+  } catch (err) {
     return {
       ok: false,
       error:
-        error.message ||
-        "Self-service account deletion is being connected. Please email support@chorepot.co.uk and we will erase your account within 48 hours.",
+        (err instanceof Error && err.message) ||
+        `We could not delete your account. Please email ${SUPPORT_EMAIL} and we will erase it within 48 hours.`,
     };
   }
-  const errMsg = (data as { error?: string } | null)?.error;
-  if (errMsg) return { ok: false, error: errMsg };
   await supabase.auth.signOut();
   return { ok: true };
 }
