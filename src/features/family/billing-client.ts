@@ -1,6 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import { deleteAccount } from "./account.functions";
 import {
+  createStripeCheckout,
+  createStripePortal,
+  verifyGooglePlayPurchase,
+} from "./billing.functions";
+import {
   PLAY_SUBSCRIPTION_PRODUCT_ID,
   SUPPORT_EMAIL,
   billedChildTier,
@@ -259,32 +264,28 @@ export async function startPlaySubscription(params: {
     return { ok: false, error: res.error ?? "Google Play purchase could not be completed." };
   }
 
-  const { data, error } = await supabase.functions.invoke("verify-google-play-purchase", {
-    body: {
-      householdId: params.householdId,
-      productId: res.productId ?? PLAY_SUBSCRIPTION_PRODUCT_ID,
-      basePlanId: res.basePlanId ?? basePlanId,
-      purchaseToken: res.purchaseToken,
-      licensedChildren: billedChildTier(params.childCount),
-      billingPeriod: params.period,
-    },
-  });
-
-  if (error) {
+  try {
+    await verifyGooglePlayPurchase({
+      data: {
+        purchaseToken: res.purchaseToken,
+        basePlanId: res.basePlanId ?? basePlanId,
+        licensedChildren: billedChildTier(params.childCount),
+        billingPeriod: params.period,
+      },
+    });
+    return { ok: true };
+  } catch (err) {
     return {
       ok: false,
       error:
-        error.message ||
+        (err instanceof Error && err.message) ||
         "Purchase completed on Google Play, but server verification is still being set up. Tap Restore purchases shortly.",
     };
   }
-  const respObj = data as { ok?: boolean; error?: string } | null;
-  if (respObj?.error) return { ok: false, error: respObj.error };
-  return { ok: true };
 }
 
 export async function restorePlayPurchases(
-  householdId: string,
+  _householdId: string,
 ): Promise<{ ok: boolean; restoredCount: number; error?: string }> {
   if (!isPlayBillingAvailable()) {
     return { ok: false, restoredCount: 0, error: "Google Play Billing is not available here." };
@@ -299,14 +300,16 @@ export async function restorePlayPurchases(
   }
   let verified = 0;
   for (const p of purchases) {
-    const { error } = await supabase.functions.invoke("verify-google-play-purchase", {
-      body: {
-        householdId,
-        productId: p.productId || PLAY_SUBSCRIPTION_PRODUCT_ID,
-        purchaseToken: p.purchaseToken,
-      },
-    });
-    if (!error) verified += 1;
+    try {
+      await verifyGooglePlayPurchase({
+        data: {
+          purchaseToken: p.purchaseToken,
+        },
+      });
+      verified += 1;
+    } catch {
+      // Continue attempting remaining tokens
+    }
   }
   return { ok: verified > 0, restoredCount: verified };
 }
@@ -340,58 +343,52 @@ export async function startStripeCheckout(params: {
     };
   }
   const origin = typeof window !== "undefined" ? window.location.origin : "https://chorepot.co.uk";
-  const { data, error } = await supabase.functions.invoke("create-stripe-checkout", {
-    body: {
-      householdId: params.householdId,
-      childCount: billedChildTier(params.childCount),
-      period: params.period,
-      successUrl: `${origin}/dashboard?billing=success`,
-      cancelUrl: `${origin}/dashboard?billing=cancelled`,
-    },
-  });
-  if (error) {
+  try {
+    const data = await createStripeCheckout({
+      data: {
+        childCount: billedChildTier(params.childCount),
+        period: params.period,
+        successUrl: `${origin}/dashboard?billing=success`,
+        cancelUrl: `${origin}/dashboard?billing=cancelled`,
+      },
+    });
+    if (!data?.url) return { ok: false, error: "No checkout URL was returned by the server." };
+    if (typeof window !== "undefined") {
+      window.location.assign(data.url);
+    }
+    return { ok: true };
+  } catch (err) {
     return {
       ok: false,
       error:
-        error.message ||
-        "Stripe checkout is not yet enabled on the server. Complete the Stripe setup in Lovable first.",
+        (err instanceof Error && err.message) ||
+        "Stripe checkout is not yet enabled on the server. Add STRIPE_SECRET_KEY in Lovable Secrets.",
     };
   }
-  const url = (data as { url?: string; error?: string } | null)?.url;
-  const errMsg = (data as { error?: string } | null)?.error;
-  if (errMsg) return { ok: false, error: errMsg };
-  if (!url) return { ok: false, error: "No checkout URL was returned by the server." };
-  if (typeof window !== "undefined") {
-    window.location.assign(url);
-  }
-  return { ok: true };
 }
 
 export async function openStripePortal(
-  householdId: string,
+  _householdId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   if (isRunningInPlayStoreApp()) {
     return { ok: false, error: "Manage Google Play subscriptions in the Play Store." };
   }
   const origin = typeof window !== "undefined" ? window.location.origin : "https://chorepot.co.uk";
-  const { data, error } = await supabase.functions.invoke("create-stripe-portal", {
-    body: {
-      householdId,
-      returnUrl: `${origin}/dashboard`,
-    },
-  });
-  if (error) {
+  try {
+    const data = await createStripePortal({
+      data: { returnUrl: `${origin}/dashboard` },
+    });
+    if (!data?.url) return { ok: false, error: "No billing portal URL was returned." };
+    if (typeof window !== "undefined") {
+      window.location.assign(data.url);
+    }
+    return { ok: true };
+  } catch (err) {
     return {
       ok: false,
-      error: error.message || "Could not open the Stripe billing portal.",
+      error: (err instanceof Error && err.message) || "Could not open the Stripe billing portal.",
     };
   }
-  const url = (data as { url?: string; error?: string } | null)?.url;
-  if (!url) return { ok: false, error: "No billing portal URL was returned." };
-  if (typeof window !== "undefined") {
-    window.location.assign(url);
-  }
-  return { ok: true };
 }
 
 export async function requestAccountDeletion(params: {
