@@ -308,12 +308,49 @@ export async function createStripeCheckoutForUser(params: {
 
   const { data: subRow } = await supabaseAdmin
     .from("household_subscriptions")
-    .select("stripe_customer_id,stripe_subscription_id,is_founder_free")
+    .select("stripe_customer_id,stripe_subscription_id,is_founder_free,status")
     .eq("household_id", householdId)
     .maybeSingle();
 
   if (subRow?.is_founder_free) {
     throw new Error("Your household already has complimentary Founder Free Access.");
+  }
+
+  // If the household already has an active Stripe subscription, upgrade/switch its price in place
+  // with automatic proration instead of creating a duplicate subscription.
+  if (
+    subRow?.stripe_subscription_id &&
+    (subRow.status === "active" || subRow.status === "past_due")
+  ) {
+    const existing = await stripeRequest<{
+      id?: string;
+      status?: string;
+      items?: { data?: Array<{ id?: string }> };
+    }>(`/subscriptions/${encodeURIComponent(subRow.stripe_subscription_id)}`);
+    const firstItemId = existing.items?.data?.[0]?.id;
+    if (
+      firstItemId &&
+      (existing.status === "active" ||
+        existing.status === "past_due" ||
+        existing.status === "trialing")
+    ) {
+      const updatedSub = await stripeRequest<Record<string, unknown>>(
+        `/subscriptions/${encodeURIComponent(subRow.stripe_subscription_id)}`,
+        {
+          method: "POST",
+          form: {
+            "items[0][id]": firstItemId,
+            "items[0][price]": priceId,
+            proration_behavior: "create_prorations",
+            "metadata[household_id]": householdId,
+            "metadata[licensed_children]": String(tier),
+            "metadata[billing_period]": params.period,
+          },
+        },
+      );
+      await syncStripeSubscriptionObject(updatedSub, householdId, subRow.stripe_customer_id);
+      return { url: params.successUrl };
+    }
   }
 
   let customerId = subRow?.stripe_customer_id ?? null;
