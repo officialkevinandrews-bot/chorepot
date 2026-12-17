@@ -329,7 +329,7 @@ export function LandingPage() {
       <main>
         <section className="hero-section">
           <div className="hero-copy">
-            <span className="hero-badge">🌱 MADE FOR UK FAMILIES · POUNDS & PENCE (£/p)</span>
+            <span className="hero-badge">🌱 MADE FOR UK FAMILIES</span>
             <h1>
               Chores done without the nagging.{" "}
               <span className="text-primary">Pocket money earned with pride.</span>
@@ -434,7 +434,7 @@ export function LandingPage() {
               <h3>Set up your family & chores</h3>
               <p>
                 Add your children and pick from 80 starter chores or write your own, each with a day
-                of the week and a reward in £ and p.
+                of the week and a pocket money reward.
               </p>
             </article>
             <article className="step-card">
@@ -770,7 +770,7 @@ export function LandingPage() {
           >
             {SUPPORT_EMAIL}
           </a>
-          <span>{DEVELOPER_NAME} · All amounts in GBP (£/p)</span>
+          <span>{DEVELOPER_NAME} · Made for UK families</span>
         </div>
       </footer>
     </div>
