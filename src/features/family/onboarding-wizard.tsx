@@ -1,6 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
 import {
-  Sprout,
   ArrowRight,
   ArrowLeft,
   Plus,
@@ -32,6 +31,7 @@ import {
 } from "./avatars";
 import { AvatarBadge, ChildAvatarPicker, ParentAvatarPicker } from "./avatar-ui";
 import { AndroidDownloadCard } from "./android-download-card";
+import { ChorepotBrandMark } from "./brand-logo";
 import { ChoreIcon } from "./chore-icon";
 import {
   AGE_TIERS,
@@ -508,9 +508,7 @@ export function OnboardingWizard({
     return (
       <main className="setup-page">
         <section className="wizard-card">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark size="lg" />
           <h1>Your family is waiting</h1>
           <p>Enter the 6-character invite code sent by your parent or partner.</p>
           <form className="dialog-form" onSubmit={handleJoinSubmit}>
@@ -542,9 +540,7 @@ export function OnboardingWizard({
       <section className="wizard-card wizard-wide">
         <div className="wizard-top">
           <div className="flex items-center gap-3">
-            <span className="brand-mark">
-              <Sprout />
-            </span>
+            <ChorepotBrandMark />
             <div>
               <span className="wizard-eyebrow">STEP {step} OF 4</span>
               <h1>

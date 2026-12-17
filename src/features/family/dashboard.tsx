@@ -107,6 +107,7 @@ import {
   type StarterChoreTemplate,
 } from "./model";
 import { AndroidDownloadCard } from "./android-download-card";
+import { ChorepotBrandMark } from "./brand-logo";
 import {
   DEFAULT_CHILD_AVATAR_KEY,
   DEFAULT_PARENT_AVATAR_KEY,
@@ -1345,9 +1346,7 @@ export function Dashboard({
 
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
         <Link to={isApk ? "/dashboard" : "/"} className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </Link>
         <div className="household">

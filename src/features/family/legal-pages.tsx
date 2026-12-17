@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, Mail, ShieldCheck, Sprout, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Mail, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { requestAccountDeletion } from "./billing-client";
+import { ChorepotBrandMark } from "./brand-logo";
 import {
   DEVELOPER_NAME,
   MAX_BILLED_CHILDREN,
@@ -31,9 +32,11 @@ function LegalShell({
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/80 backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
-          <Link to="/" className="flex items-center gap-2 font-extrabold text-primary">
-            <Sprout size={22} />
-            <span>Chorepot</span>
+          <Link to="/" className="flex items-center gap-2 font-extrabold text-foreground">
+            <ChorepotBrandMark size="sm" />
+            <span>
+              chorepot<span className="text-primary">.</span>
+            </span>
           </Link>
           <Button variant="ghost" size="sm" asChild>
             <Link to="/">

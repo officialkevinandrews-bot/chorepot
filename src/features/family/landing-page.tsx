@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  Sprout,
   ArrowRight,
   Camera,
   PiggyBank,
@@ -23,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AndroidDownloadCard } from "./android-download-card";
+import { ChorepotBrandMark } from "./brand-logo";
 import {
   Dialog,
   DialogContent,
@@ -301,9 +301,7 @@ export function LandingPage() {
     <div className="landing-page">
       <header className="landing-header">
         <Link to="/" className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </Link>
 
@@ -680,8 +678,8 @@ export function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <div className="flex items-center gap-2 font-semibold text-foreground">
-          <Sprout size={16} className="text-primary" /> Chorepot
+        <div className="flex items-center gap-2 font-extrabold text-foreground">
+          <ChorepotBrandMark size="sm" /> chorepot<span className="text-primary">.</span>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">

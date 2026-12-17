@@ -1,11 +1,12 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Sprout, ArrowLeft, Mail } from "lucide-react";
+import { ArrowLeft, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { ChorepotBrandMark } from "./brand-logo";
 import { SUPPORT_EMAIL, isRunningInApk } from "./model";
 
 // Capture URL hash at module load before Supabase's detectSessionInUrl clears it.
@@ -235,9 +236,7 @@ export function AuthScreen({
     return (
       <main className="auth-page">
         <div className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </div>
         <div className="auth-layout">
@@ -273,9 +272,7 @@ export function AuthScreen({
     return (
       <main className="auth-page">
         <div className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </div>
         <div className="auth-layout">
@@ -300,16 +297,12 @@ export function AuthScreen({
     <main className="auth-page">
       {inApk ? (
         <div className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </div>
       ) : (
         <Link to="/" className="brand">
-          <span className="brand-mark">
-            <Sprout />
-          </span>
+          <ChorepotBrandMark />
           chorepot<span className="brand-dot">.</span>
         </Link>
       )}
@@ -492,7 +485,7 @@ export function ResetPassword() {
   return (
     <main className="reset-page">
       <section>
-        <Sprout className="text-primary" />
+        <ChorepotBrandMark size="lg" className="mx-auto mb-3" />
         <h1>{done ? "Your password is updated" : "Set a new password"}</h1>
         {done ? (
           <Button asChild>
