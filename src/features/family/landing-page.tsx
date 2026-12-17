@@ -679,7 +679,10 @@ export function LandingPage() {
 
       <footer className="landing-footer">
         <div className="flex items-center gap-2 font-extrabold text-foreground">
-          <ChorepotBrandMark size="sm" /> chorepot<span className="text-primary">.</span>
+          <ChorepotBrandMark size="sm" />
+          <span>
+            chorepot<span className="text-primary">.</span>
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
