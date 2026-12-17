@@ -298,7 +298,7 @@ export function ParentBillingPanel({
       return;
     }
     if (inPlayApp && ent.provider === "stripe") {
-      toast.message("Open chorepot.co.uk in your web browser to manage your web subscription.");
+      toast.message("Your active family plan is managed through your web browser.");
       return;
     }
     if (inPlayApp) {
@@ -413,7 +413,7 @@ export function ParentBillingPanel({
           {crossProviderMismatch && (
             <p className="rounded-lg border border-border bg-background px-3 py-2 text-[11px] text-muted-foreground">
               {inPlayApp && isActiveStripe
-                ? "Your active family subscription is billed through chorepot.co.uk on the web. Sign in at chorepot.co.uk in any browser to change or cancel your plan."
+                ? "Your active family plan is managed through your web account. Use your web browser to change or cancel it."
                 : "Your active family subscription is billed through Google Play. Use Google Play Subscriptions below to manage or cancel your plan."}
             </p>
           )}

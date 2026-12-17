@@ -13,11 +13,12 @@ import {
   SITE_ORIGIN,
   SUPPORT_EMAIL,
   TRIAL_DAYS,
+  isRunningInApk,
   money,
   subscriptionPence,
 } from "./model";
 
-const LAST_UPDATED = "15 December 2026";
+const LAST_UPDATED = "17 December 2026";
 
 function LegalShell({
   title,
@@ -28,21 +29,51 @@ function LegalShell({
   subtitle: string;
   children: ReactNode;
 }) {
+  const navigate = useNavigate();
+  const [inApk, setInApk] = useState(false);
+
+  useEffect(() => {
+    setInApk(isRunningInApk());
+  }, []);
+
+  function handleInAppBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      window.history.back();
+    } else {
+      void navigate({ to: "/dashboard" });
+    }
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/80 backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
-          <Link to="/" className="flex items-center gap-2 font-extrabold text-foreground">
-            <ChorepotBrandMark size="sm" />
-            <span>
-              chorepot<span className="text-primary">.</span>
+          {inApk ? (
+            <span className="flex items-center gap-2 font-extrabold text-foreground">
+              <ChorepotBrandMark size="sm" />
+              <span>
+                chorepot<span className="text-primary">.</span>
+              </span>
             </span>
-          </Link>
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/">
-              <ArrowLeft size={15} /> Back to home
+          ) : (
+            <Link to="/" className="flex items-center gap-2 font-extrabold text-foreground">
+              <ChorepotBrandMark size="sm" />
+              <span>
+                chorepot<span className="text-primary">.</span>
+              </span>
             </Link>
-          </Button>
+          )}
+          {inApk ? (
+            <Button type="button" variant="ghost" size="sm" onClick={handleInAppBack}>
+              <ArrowLeft size={15} /> Back
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/">
+                <ArrowLeft size={15} /> Back to home
+              </Link>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -131,6 +162,12 @@ export function PrivacyPolicyPage() {
             <strong>Subscription records:</strong> Plan status, child-tier count, renewal date, and
             non-sensitive payment tokens from Google Play Billing (Android) or Stripe (web). We
             never see or store your full card number.
+          </li>
+          <li>
+            <strong>Camera permission (optional chore photo proof):</strong> If you allow camera
+            access on Android, it is used strictly when you or your child chooses to photograph a
+            finished chore for parent approval. Photos stay private to your household and are
+            automatically cleaned up when chores reset or are deleted.
           </li>
           <li>
             <strong>Optional push notification tokens:</strong> If you enable reminders, we store
@@ -271,13 +308,10 @@ export function TermsPage() {
             .
           </li>
           <li>
-            <strong>Billing & auto-renewal:</strong> Subscriptions purchased in the Android app are
-            billed and managed through <strong>Google Play</strong>. Subscriptions purchased on{" "}
-            <a className="font-semibold text-primary underline" href={SITE_ORIGIN}>
-              chorepot.co.uk
-            </a>{" "}
-            are billed and managed through <strong>Stripe</strong>. Subscriptions renew
-            automatically until cancelled.
+            <strong>Billing & auto-renewal:</strong> Subscriptions started in the Android app are
+            billed and managed through <strong>Google Play</strong>. Web subscriptions are billed
+            and managed through <strong>Stripe</strong>. Subscriptions renew automatically until
+            cancelled.
           </li>
           <li>
             <strong>Cancelling anytime:</strong> You can cancel at any time in Google Play
