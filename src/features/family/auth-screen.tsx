@@ -315,7 +315,7 @@ export function AuthScreen({
       )}
       <div className="auth-layout">
         <div className="auth-art">
-          <img src="/piggy-bank.png" alt="A cheerful piggy bank and gold coins" />
+          <img src="/piggy-bank.webp" alt="A cheerful piggy bank and gold coins" />
           <h1>
             Little chores.
             <br />
