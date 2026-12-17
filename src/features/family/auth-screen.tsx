@@ -1,7 +1,6 @@
 import { useState, useEffect, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Sprout, ArrowLeft, Mail } from "lucide-react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
@@ -243,7 +242,7 @@ export function AuthScreen({
         </div>
         <div className="auth-layout">
           <div className="auth-art">
-            <img src="/piggy-bank.png" alt="A cheerful piggy bank and gold coins" />
+            <img src="/piggy-bank.webp" alt="A cheerful piggy bank and gold coins" />
             <h1>
               Little chores.
               <br />
@@ -281,7 +280,7 @@ export function AuthScreen({
         </div>
         <div className="auth-layout">
           <div className="auth-art">
-            <img src="/piggy-bank.png" alt="A cheerful piggy bank and gold coins" />
+            <img src="/piggy-bank.webp" alt="A cheerful piggy bank and gold coins" />
             <h1>
               Little chores.
               <br />
@@ -328,7 +327,7 @@ export function AuthScreen({
           {!inApk && (
             <Link className="back-link" to="/">
               <ArrowLeft size={16} />
-              Back to family space
+              Back to home
             </Link>
           )}
           <h2>
@@ -413,10 +412,6 @@ export function AuthScreen({
                     </svg>
                     Continue with Google
                   </Button>
-                  <Button className="w-full" variant="outline" onClick={() => social("lovable")}>
-                    <LovableMark />
-                    Continue with Lovable
-                  </Button>
                 </>
               )}
               <div className="auth-switch">
@@ -460,16 +455,40 @@ export function AuthScreen({
   );
 }
 export function ResetPassword() {
-  const [done, setDone] = useState(false),
-    [allowed, setAllowed] = useState(false);
-  useState(() => {
-    if (typeof window !== "undefined") {
-      const hash = window.location.hash;
-      supabase.auth
-        .getUser()
-        .then(({ data }) => setAllowed(hash.includes("type=recovery") && !!data.user));
-    }
-  });
+  const [done, setDone] = useState(false);
+  const [allowed, setAllowed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let active = true;
+
+    const hashHintsRecovery =
+      window.location.hash.includes("type=recovery") ||
+      capturedPageHash.includes("type=recovery") ||
+      window.location.search.includes("type=recovery") ||
+      window.location.search.includes("code=");
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && session && hashHintsRecovery)) {
+        setAllowed(true);
+      }
+    });
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data.session && (hashHintsRecovery || Boolean(data.session.user))) {
+        setAllowed(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
   return (
     <main className="reset-page">
       <section>
@@ -484,21 +503,36 @@ export function ResetPassword() {
             className="dialog-form"
             onSubmit={async (e) => {
               e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              const { error } = await supabase.auth.updateUser({
-                password: String(f.get("password")),
-              });
-              if (error) toast.error(error.message);
-              else setDone(true);
+              setBusy(true);
+              try {
+                const f = new FormData(e.currentTarget);
+                const { error } = await supabase.auth.updateUser({
+                  password: String(f.get("password")),
+                });
+                if (error) toast.error(error.message);
+                else setDone(true);
+              } finally {
+                setBusy(false);
+              }
             }}
           >
             <p>
               {allowed
-                ? "Choose a secure new password."
+                ? "Choose a secure new password (at least 8 characters)."
                 : "Open the recovery link in your email to continue."}
             </p>
-            <Input name="password" type="password" minLength={8} required disabled={!allowed} />
-            <Button disabled={!allowed}>Update password</Button>
+            <Input
+              name="password"
+              type="password"
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="New password (8+ characters)"
+              required
+              disabled={!allowed || busy}
+            />
+            <Button disabled={!allowed || busy}>
+              {busy ? "Updating…" : "Update password"}
+            </Button>
           </form>
         )}
       </section>

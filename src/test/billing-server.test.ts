@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  handleGooglePlayRtdnWebhook,
   inferTierFromStripePrice,
+  isParentRole,
   mapGooglePlayState,
   mapStripeStatus,
   parsePlayBasePlanId,
+  verifyGooglePlayAccountOwnership,
   verifyStripeWebhookSignature,
 } from "../features/family/billing.server";
 
@@ -96,5 +99,50 @@ describe("billing server helpers", () => {
       status: "canceled",
       cancelAtPeriodEnd: true,
     });
+    expect(
+      mapGooglePlayState("SUBSCRIPTION_STATE_PENDING", "2027-01-16T12:00:00.000Z", now),
+    ).toEqual({
+      status: "expired",
+      cancelAtPeriodEnd: false,
+    });
+  });
+
+  it("authorizes primary_parent and co_parent roles while rejecting children and invalid roles", () => {
+    expect(isParentRole("primary_parent")).toBe(true);
+    expect(isParentRole("co_parent")).toBe(true);
+    expect(isParentRole("child")).toBe(false);
+    expect(isParentRole("parent")).toBe(false);
+    expect(isParentRole(null)).toBe(false);
+  });
+
+  it("verifies Google Play obfuscatedExternalAccountId household ownership", () => {
+    expect(verifyGooglePlayAccountOwnership("hh-1", "hh-1")).toBe(true);
+    expect(verifyGooglePlayAccountOwnership("hh-1", null)).toBe(true);
+    expect(verifyGooglePlayAccountOwnership("hh-1", "hh-other")).toBe(false);
+  });
+
+  it("fails closed on Google Play RTDN webhook when secret token is unset or wrong", async () => {
+    const prev = process.env["GOOGLE_PLAY_RTDN_TOKEN"];
+    try {
+      delete process.env["GOOGLE_PLAY_RTDN_TOKEN"];
+      const unsetRes = await handleGooglePlayRtdnWebhook("{}", null);
+      expect(unsetRes.ok).toBe(false);
+      expect(unsetRes.status).toBe(500);
+
+      process.env["GOOGLE_PLAY_RTDN_TOKEN"] = "rtdn_secret_123";
+      const badRes = await handleGooglePlayRtdnWebhook("{}", "wrong");
+      expect(badRes.ok).toBe(false);
+      expect(badRes.status).toBe(401);
+
+      const testPayload = JSON.stringify({
+        message: { data: btoa(JSON.stringify({ testNotification: { version: "1.0" } })) },
+      });
+      const okRes = await handleGooglePlayRtdnWebhook(testPayload, "rtdn_secret_123");
+      expect(okRes.ok).toBe(true);
+      expect(okRes.status).toBe(200);
+    } finally {
+      if (prev === undefined) delete process.env["GOOGLE_PLAY_RTDN_TOKEN"];
+      else process.env["GOOGLE_PLAY_RTDN_TOKEN"] = prev;
+    }
   });
 });

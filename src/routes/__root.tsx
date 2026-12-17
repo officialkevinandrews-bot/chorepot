@@ -86,12 +86,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Chorepot | Your happy little team" },
       { name: "description", content: "Family chores, pocket money and little wins." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Hyper Toad Development" },
+      { name: "theme-color", content: "#f97316" },
       { property: "og:title", content: "Chorepot" },
       { property: "og:description", content: "Family chores, pocket money and little wins." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

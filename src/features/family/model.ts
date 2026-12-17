@@ -85,8 +85,8 @@ export function tryNativeAndroidShare(title: string, text: string, url: string):
 }
 
 export const ANDROID_APK_PATH = "/downloads/chorepot.apk";
-export const ANDROID_APK_FILENAME = "Chorepot-v1.1.0.apk";
-export const ANDROID_APK_VERSION = "1.1.0";
+export const ANDROID_APK_FILENAME = "Chorepot-v1.1.1.apk";
+export const ANDROID_APK_VERSION = "1.1.1";
 
 export const DEVELOPER_NAME = "Hyper Toad Development";
 export const SUPPORT_EMAIL = "support@chorepot.co.uk";
@@ -167,10 +167,13 @@ export type SubscriptionEntitlement = {
   isReadOnly: boolean;
   isFounderFree: boolean;
   isTrialing: boolean;
+  isPastDue: boolean;
+  hadPaidSubscription: boolean;
   trialDaysLeft: number;
   requiredTier: 1 | 2 | 3 | 4 | 5;
   licensedTier: number;
   needsSeatUpgrade: boolean;
+  canDowngradeSeats: boolean;
   provider: SubscriptionProvider | null;
   billingPeriod: SubscriptionPeriod | null;
   currentPeriodEnd: string | null;
@@ -194,10 +197,13 @@ export function resolveSubscriptionEntitlement(
       isReadOnly: false,
       isFounderFree: false,
       isTrialing: false,
+      isPastDue: false,
+      hadPaidSubscription: false,
       trialDaysLeft: 0,
       requiredTier,
       licensedTier: MAX_BILLED_CHILDREN,
       needsSeatUpgrade: false,
+      canDowngradeSeats: false,
       provider: null,
       billingPeriod: null,
       currentPeriodEnd: null,
@@ -212,10 +218,13 @@ export function resolveSubscriptionEntitlement(
       isReadOnly: false,
       isFounderFree: true,
       isTrialing: false,
+      isPastDue: false,
+      hadPaidSubscription: false,
       trialDaysLeft: 0,
       requiredTier,
       licensedTier: MAX_BILLED_CHILDREN,
       needsSeatUpgrade: false,
+      canDowngradeSeats: false,
       provider: "founder",
       billingPeriod: sub.billingPeriod,
       currentPeriodEnd: null,
@@ -240,10 +249,13 @@ export function resolveSubscriptionEntitlement(
       isReadOnly: false,
       isFounderFree: false,
       isTrialing: false,
+      isPastDue: sub.status === "past_due",
+      hadPaidSubscription: true,
       trialDaysLeft: 0,
       requiredTier,
       licensedTier,
       needsSeatUpgrade: requiredTier > licensedTier,
+      canDowngradeSeats: requiredTier < licensedTier,
       provider: sub.provider,
       billingPeriod: sub.billingPeriod,
       currentPeriodEnd: sub.currentPeriodEnd,
@@ -259,10 +271,13 @@ export function resolveSubscriptionEntitlement(
       isReadOnly: false,
       isFounderFree: false,
       isTrialing: true,
+      isPastDue: false,
+      hadPaidSubscription: false,
       trialDaysLeft,
       requiredTier,
       licensedTier: MAX_BILLED_CHILDREN,
       needsSeatUpgrade: false,
+      canDowngradeSeats: false,
       provider: "trial",
       billingPeriod: null,
       currentPeriodEnd: sub.trialEndsAt,
@@ -270,16 +285,25 @@ export function resolveSubscriptionEntitlement(
     };
   }
 
+  const hadPaidSubscription =
+    sub.provider === "stripe" ||
+    sub.provider === "google_play" ||
+    sub.status === "canceled" ||
+    sub.status === "past_due";
+
   return {
     mode: "expired",
     hasFullAccess: false,
     isReadOnly: true,
     isFounderFree: false,
     isTrialing: false,
+    isPastDue: sub.status === "past_due",
+    hadPaidSubscription,
     trialDaysLeft: 0,
     requiredTier,
     licensedTier,
     needsSeatUpgrade: false,
+    canDowngradeSeats: false,
     provider: sub.provider,
     billingPeriod: sub.billingPeriod,
     currentPeriodEnd: sub.currentPeriodEnd ?? sub.trialEndsAt,
@@ -1671,7 +1695,7 @@ const CHORE_EMOJI_FALLBACK_KEY: Record<string, string> = (() => {
 })();
 
 export function choreIconUrl(key: string): string {
-  return `/chore-icons/${key}.png`;
+  return `/chore-icons/${key}.webp`;
 }
 
 export function choreEmojiValueForKey(key: string): string {
@@ -1693,7 +1717,7 @@ export function resolveChoreIconKey(chore: {
       const key = rawEmoji.slice(5);
       if (CHORE_ICON_KEY_SET.has(key)) return key;
     }
-    const pathMatch = /^\/chore-icons\/([a-z0-9-]+)\.png$/i.exec(rawEmoji);
+    const pathMatch = /^\/chore-icons\/([a-z0-9-]+)\.(?:png|webp)$/i.exec(rawEmoji);
     if (pathMatch?.[1] && CHORE_ICON_KEY_SET.has(pathMatch[1])) {
       return pathMatch[1];
     }

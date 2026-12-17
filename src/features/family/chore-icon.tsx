@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CHORE_CATEGORIES,
   STARTER_CHORES,
@@ -20,6 +20,10 @@ export function ChoreIcon({
   const [imgFailed, setImgFailed] = useState(false);
   const src = resolveChoreIconSrc(chore);
   const fallbackEmoji = resolveChoreFallbackEmoji(chore);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
 
   if (src && !imgFailed) {
     return (

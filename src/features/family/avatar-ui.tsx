@@ -1,14 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import {
   AVATAR_WORLDS,
   CHILD_AVATARS,
+  PARENT_AVATARS,
   avatarImageUrl,
   avatarValueForKey,
   extractAvatarKey,
+  extractParentAvatarKey,
+  parentAvatarImageUrl,
+  parentAvatarValueForKey,
   resolveChildAvatarDef,
+  resolveParentAvatarDef,
   type AvatarWorldId,
   type ChildAvatarDef,
+  type ParentAvatarDef,
 } from "./avatars";
 import { BuddyCharacter, type EquippedWearables, type WearableColorMap } from "./buddy-character";
 
@@ -36,6 +42,28 @@ export function AvatarBadge({
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const def = resolveChildAvatarDef(avatar);
+  const parentDef = def ? null : resolveParentAvatarDef(avatar);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatar]);
+
+  if (parentDef && !imgFailed) {
+    return (
+      <span
+        className={`cp-avatar-badge cp-avatar-${size} is-parent-portrait ${className}`.trim()}
+        title={name ?? parentDef.label}
+      >
+        <img
+          src={parentAvatarImageUrl(parentDef.key)}
+          alt={name ?? parentDef.label}
+          className="cp-parent-avatar-img"
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
 
   if (def && !imgFailed) {
     const focusY = def.faceFocusY ?? 18;
@@ -78,8 +106,47 @@ export function AvatarBadge({
       aria-hidden={name ? undefined : true}
       title={name}
     >
-      {def ? def.fallbackEmoji : avatar || "🌱"}
+      {def ? def.fallbackEmoji : parentDef ? parentDef.fallbackEmoji : avatar || "🌱"}
     </span>
+  );
+}
+
+/**
+ * Illustrated grown-up parent/carer avatar picker (12 warm anime portraits matching Chorepot's style).
+ */
+export function ParentAvatarPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (nextValue: string, def: ParentAvatarDef) => void;
+}) {
+  const selectedKey = extractParentAvatarKey(value);
+  return (
+    <div className="cp-parent-avatar-grid" role="listbox" aria-label="Choose a parent avatar">
+      {PARENT_AVATARS.map((item) => {
+        const isSelected = selectedKey === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="option"
+            aria-selected={isSelected}
+            aria-label={item.label}
+            title={item.label}
+            className={`cp-parent-avatar-btn ${isSelected ? "active" : ""}`}
+            onClick={() => onChange(parentAvatarValueForKey(item.key), item)}
+          >
+            <img
+              src={parentAvatarImageUrl(item.key)}
+              alt={item.label}
+              loading="lazy"
+              className="cp-parent-avatar-img"
+            />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

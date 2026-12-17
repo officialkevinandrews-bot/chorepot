@@ -70,6 +70,24 @@ object ChorepotUrls {
         return NavigationTarget.EXTERNAL_BROWSER
     }
 
+    fun resolveIncomingIntentUrl(rawIntentUrl: String?): String? {
+        if (rawIntentUrl.isNullOrBlank()) return null
+        val oauthUrl = buildWebReturnUrlFromOAuthUri(rawIntentUrl)
+        if (oauthUrl != null) return oauthUrl
+
+        val trimmed = rawIntentUrl.trim()
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path?.lowercase().orEmpty()
+        if (scheme == "https" && host in appHosts && !path.endsWith(".apk") &&
+            (path.startsWith("/auth") || path.startsWith("/dashboard"))
+        ) {
+            return trimmed
+        }
+        return null
+    }
+
     fun buildWebReturnUrlFromOAuthUri(rawCallbackUrl: String?): String? {
         if (rawCallbackUrl.isNullOrBlank()) return null
         val uri = runCatching { URI(rawCallbackUrl.trim()) }.getOrNull() ?: return null
@@ -111,8 +129,8 @@ object ChorepotUrls {
     }
 
     private fun decode(value: String): String =
-        URLDecoder.decode(value, StandardCharsets.UTF_8)
+        URLDecoder.decode(value, StandardCharsets.UTF_8.name())
 
     private fun encode(value: String): String =
-        URLEncoder.encode(value, StandardCharsets.UTF_8)
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name())
 }

@@ -40,6 +40,8 @@
 
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -66,6 +68,17 @@
                 <data
                     android:host="oauth-callback"
                     android:scheme="chorepot" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="chorepot.co.uk" />
+                <data android:host="www.chorepot.co.uk" />
+                <data android:pathPrefix="/auth" />
+                <data android:pathPrefix="/dashboard" />
             </intent-filter>
         </activity>
 

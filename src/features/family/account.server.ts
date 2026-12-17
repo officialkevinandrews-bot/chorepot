@@ -18,8 +18,12 @@ async function removeProofPhotos(ownerId: string) {
 }
 
 async function cancelStripeSubscription(subscriptionId: string) {
-  const key = process.env["STRIPE_SECRET_KEY"];
-  if (!key) return;
+  const key = process.env["STRIPE_SECRET_KEY"]?.trim();
+  if (!key) {
+    throw new Error(
+      "Billing cancellation is temporarily unavailable, so nothing was deleted. Please cancel in Parent Settings or contact support@chorepot.co.uk.",
+    );
+  }
   const res = await fetch(
     `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
     { method: "DELETE", headers: { Authorization: `Bearer ${key}` } },
@@ -90,10 +94,11 @@ export async function deleteAccountFor(userId: string, deleteHouseholdRequested:
     if (householdError) throw new Error("Could not delete your family.");
   }
 
+  const deviceOwnerIds = householdToDelete ? Array.from(proofOwners) : [userId];
   const { error: deviceError } = await supabaseAdmin
     .from("push_devices")
     .delete()
-    .eq("user_id", userId);
+    .in("user_id", deviceOwnerIds);
   if (deviceError) throw new Error("Could not delete your account.");
   await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
   await supabaseAdmin.from("profiles").delete().eq("id", userId);

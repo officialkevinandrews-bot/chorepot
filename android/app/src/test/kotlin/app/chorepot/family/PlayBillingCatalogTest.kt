@@ -1,5 +1,6 @@
 package app.chorepot.family
 
+import com.android.billingclient.api.BillingFlowParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +26,37 @@ class PlayBillingCatalogTest {
         assertEquals(
             NavigationTarget.EXTERNAL_APP,
             ChorepotUrls.classifyNavigation(PlayBillingCatalog.buildManageSubscriptionsUri()),
+        )
+    }
+
+    @Test
+    fun picksLegalReplacementModeForUpgradesDowngradesAndIntervalSwitches() {
+        // Same interval upgrades use CHARGE_PRORATED_PRICE
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_PRORATED_PRICE,
+            PlayBillingCatalog.replacementModeFor("child-1-monthly", "child-3-monthly"),
+        )
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_PRORATED_PRICE,
+            PlayBillingCatalog.replacementModeFor("child-2-yearly", "child-5plus-yearly"),
+        )
+
+        // Monthly <-> Yearly switches and downgrades use WITH_TIME_PRORATION (never DEVELOPER_ERROR)
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION,
+            PlayBillingCatalog.replacementModeFor("child-2-monthly", "child-2-yearly"),
+        )
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION,
+            PlayBillingCatalog.replacementModeFor("child-2-yearly", "child-2-monthly"),
+        )
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION,
+            PlayBillingCatalog.replacementModeFor("child-4-monthly", "child-2-monthly"),
+        )
+        assertEquals(
+            BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION,
+            PlayBillingCatalog.replacementModeFor(null, "child-2-yearly"),
         )
     }
 }

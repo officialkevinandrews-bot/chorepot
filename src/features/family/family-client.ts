@@ -228,12 +228,128 @@ export function resolveEffectiveChildAvatar(
   return fallbackAvatar;
 }
 
+function isStorageProofPath(proof: string | undefined | null): proof is string {
+  if (!proof) return false;
+  return (
+    !proof.startsWith("data:") &&
+    !proof.startsWith("blob:") &&
+    !proof.startsWith("http://") &&
+    !proof.startsWith("https://")
+  );
+}
+
+/** Best-effort removal of superseded/deleted proof photos from the private chore-proof bucket. */
+async function cleanupProofPhotos(proofs: Array<string | undefined | null>): Promise<void> {
+  const uniquePaths = Array.from(new Set(proofs.filter(isStorageProofPath)));
+  if (uniquePaths.length === 0) return;
+  try {
+    await supabase.storage.from("chore-proof").remove(uniquePaths);
+  } catch {
+    // Non-fatal: never block user flows if Storage cleanup fails transiently
+  }
+}
+
+export function migrateManagedChildConfig(
+  cfg: HouseholdConfig,
+  linkMappings: Map<string, string>,
+  storedManaged: ManagedChild[],
+  nowIso: string,
+): {
+  childThemes: Record<string, ChildThemeColor>;
+  childAvatars: Record<string, AvatarOverride>;
+  childBuddies: Record<string, BuddyState>;
+  weeklyBudgets: Record<string, number>;
+  weeklyBonusWeeks: Record<string, WeeklyBonusWeek>;
+  buddyEvents: BuddyEvent[];
+} {
+  const nextChildThemes: Record<string, ChildThemeColor> = { ...(cfg.childThemes ?? {}) };
+  const nextChildAvatars: Record<string, AvatarOverride> = { ...(cfg.childAvatars ?? {}) };
+  const nextChildBuddies: Record<string, BuddyState> = { ...(cfg.childBuddies ?? {}) };
+  const nextWeeklyBudgets: Record<string, number> = { ...(cfg.weeklyBudgets ?? {}) };
+  const nextWeeklyBonusWeeks: Record<string, WeeklyBonusWeek> = {
+    ...(cfg.weeklyBonusWeeks ?? {}),
+  };
+
+  for (const [oldId, realId] of linkMappings.entries()) {
+    const oldMc = storedManaged.find((m) => m.id === oldId);
+
+    const inheritedTheme = nextChildThemes[oldId] ?? oldMc?.themeColor;
+    if (inheritedTheme && !nextChildThemes[realId]) {
+      nextChildThemes[realId] = inheritedTheme;
+    }
+    delete nextChildThemes[oldId];
+
+    const inheritedAvatar =
+      nextChildAvatars[oldId] ??
+      (oldMc?.avatar ? { avatar: oldMc.avatar, updatedAt: nowIso } : undefined);
+    if (inheritedAvatar && !nextChildAvatars[realId]) {
+      nextChildAvatars[realId] = inheritedAvatar;
+    }
+    delete nextChildAvatars[oldId];
+
+    const inheritedBuddy = nextChildBuddies[oldId];
+    if (inheritedBuddy) {
+      const existingReal = nextChildBuddies[realId];
+      if (
+        !existingReal ||
+        (inheritedBuddy.updatedAt ?? "").localeCompare(existingReal.updatedAt ?? "") >= 0
+      ) {
+        nextChildBuddies[realId] = { ...inheritedBuddy, updatedAt: nowIso };
+      }
+      delete nextChildBuddies[oldId];
+    }
+
+    if (nextWeeklyBudgets[oldId] !== undefined && nextWeeklyBudgets[realId] === undefined) {
+      nextWeeklyBudgets[realId] = nextWeeklyBudgets[oldId]!;
+    }
+    delete nextWeeklyBudgets[oldId];
+
+    if (nextWeeklyBonusWeeks[oldId] && !nextWeeklyBonusWeeks[realId]) {
+      nextWeeklyBonusWeeks[realId] = nextWeeklyBonusWeeks[oldId]!;
+    }
+    delete nextWeeklyBonusWeeks[oldId];
+  }
+
+  const nextBuddyEvents: BuddyEvent[] = (cfg.buddyEvents ?? []).map((ev) => {
+    if (ev.kind === "cheer") {
+      const fromMapped = linkMappings.get(ev.cheer.fromMemberId);
+      const toMapped = linkMappings.get(ev.cheer.toChildId);
+      if (!fromMapped && !toMapped) return ev;
+      return {
+        ...ev,
+        cheer: {
+          ...ev.cheer,
+          ...(fromMapped ? { fromMemberId: fromMapped } : {}),
+          ...(toMapped ? { toChildId: toMapped } : {}),
+        },
+      };
+    }
+    const mappedChild = linkMappings.get(ev.childId);
+    return mappedChild ? { ...ev, childId: mappedChild } : ev;
+  });
+
+  return {
+    childThemes: nextChildThemes,
+    childAvatars: nextChildAvatars,
+    childBuddies: nextChildBuddies,
+    weeklyBudgets: nextWeeklyBudgets,
+    weeklyBonusWeeks: nextWeeklyBonusWeeks,
+    buddyEvents: nextBuddyEvents.slice(-120),
+  };
+}
+
 function buildNextHouseholdConfig(
   family: Family,
   patch: Partial<HouseholdConfig>,
   nowIso: string,
+  freshPrefsConfig?: HouseholdConfig,
 ): HouseholdConfig {
-  const base = family.config ?? defaultHouseholdConfig;
+  const familyBase = family.config ?? defaultHouseholdConfig;
+  const base =
+    freshPrefsConfig &&
+    (freshPrefsConfig.updatedAt ?? "").localeCompare(familyBase.updatedAt ?? "") > 0
+      ? freshPrefsConfig
+      : familyBase;
   const next: HouseholdConfig = {
     paydayFrequency: patch.paydayFrequency ?? base.paydayFrequency,
     paydayDay: patch.paydayDay ?? base.paydayDay,
@@ -279,18 +395,15 @@ export async function loadFamilyFromSupabase(
   if (error) throw error;
   if (!role) return null;
 
-  const { data: household, error: he } = await client
-    .from("households")
-    .select("*")
-    .eq("id", role.household_id)
-    .single();
-  if (he) throw he;
-
-  const { data: roles, error: re } = await client
-    .from("user_roles")
-    .select("*")
-    .eq("household_id", household.id);
-  if (re) throw re;
+  const [householdRes, rolesRes, subscription] = await Promise.all([
+    client.from("households").select("*").eq("id", role.household_id).single(),
+    client.from("user_roles").select("*").eq("household_id", role.household_id),
+    fetchHouseholdSubscription(role.household_id),
+  ]);
+  if (householdRes.error) throw householdRes.error;
+  if (rolesRes.error) throw rolesRes.error;
+  const household = householdRes.data;
+  const roles = rolesRes.data;
 
   const memberIds = (roles ?? []).map((r) => r.user_id);
   const { data: profiles, error: pe } = await client
@@ -524,8 +637,6 @@ export async function loadFamilyFromSupabase(
     ...(latestConfig?.updatedAt ? { updatedAt: latestConfig.updatedAt } : {}),
   };
 
-  const subscription = await fetchHouseholdSubscription(household.id);
-
   return {
     id: household.id,
     name: household.name,
@@ -622,20 +733,20 @@ export async function ensureWeeklyReset(family: Family): Promise<Family> {
       let nextCustomChores = [...(cfg.customChores ?? [])];
       let nextCustomLedger = [...(cfg.customLedger ?? [])];
       let nextCustomNotices = [...(cfg.customNotifications ?? [])];
-      const nextChildThemes: Record<string, ChildThemeColor> = {
-        ...(cfg.childThemes ?? {}),
+      let migratedConfig = {
+        childThemes: { ...(cfg.childThemes ?? {}) },
+        childAvatars: { ...(cfg.childAvatars ?? {}) },
+        childBuddies: { ...(cfg.childBuddies ?? {}) },
+        weeklyBudgets: { ...(cfg.weeklyBudgets ?? {}) },
+        weeklyBonusWeeks: { ...(cfg.weeklyBonusWeeks ?? {}) },
+        buddyEvents: [...(cfg.buddyEvents ?? [])],
       };
       const newOverrides: Record<string, ChoreOverride> = {};
+      const proofsToCleanup: Array<string | undefined> = [];
 
-      // 1. Remap linked managed children to real user_roles accounts
+      // 1. Remap linked managed children to real user_roles accounts (preserving Buddies, avatars, budgets & events!)
       if (linkMappings.size > 0) {
-        for (const [oldId, realId] of linkMappings.entries()) {
-          const oldMc = storedManaged.find((m) => m.id === oldId);
-          const inheritedTheme = nextChildThemes[oldId] ?? oldMc?.themeColor;
-          if (inheritedTheme && !nextChildThemes[realId]) {
-            nextChildThemes[realId] = inheritedTheme;
-          }
-        }
+        migratedConfig = migrateManagedChildConfig(cfg, linkMappings, storedManaged, nowIso);
         nextManaged = nextManaged.filter((mc) => !linkMappings.has(mc.id));
 
         const remainingCustomChores: Chore[] = [];
@@ -673,8 +784,9 @@ export async function ensureWeeklyReset(family: Family): Promise<Family> {
         });
       }
 
-      // 2. Auto-reset stale recurring chores
+      // 2. Auto-reset stale recurring chores (and clean up superseded proof photos)
       for (const chore of staleChores) {
+        if (chore.proof) proofsToCleanup.push(chore.proof);
         const choreWeek =
           chore.weekKey ??
           (chore.submittedAt ? currentWeekKey(new Date(chore.submittedAt)) : undefined);
@@ -740,19 +852,26 @@ export async function ensureWeeklyReset(family: Family): Promise<Family> {
           family,
           {
             managedChildren: nextManaged,
-            childThemes: nextChildThemes,
+            childThemes: migratedConfig.childThemes,
+            childAvatars: migratedConfig.childAvatars,
+            childBuddies: migratedConfig.childBuddies,
+            weeklyBudgets: migratedConfig.weeklyBudgets,
+            weeklyBonusWeeks: migratedConfig.weeklyBonusWeeks,
+            buddyEvents: migratedConfig.buddyEvents,
             customChores: nextCustomChores,
             customLedger: nextCustomLedger,
             customNotifications: nextCustomNotices,
             choreOverrides: {
-              ...(cfg.choreOverrides ?? {}),
+              ...(prefs.householdConfig?.choreOverrides ?? cfg.choreOverrides ?? {}),
               ...newOverrides,
             },
           },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
 
+      void cleanupProofPhotos(proofsToCleanup);
       return loadFamilyFromSupabase(supabase, family.userId);
     })().finally(() => {
       activeResetPromise = null;
@@ -982,11 +1101,14 @@ export async function uploadOrEncodePhotoProof(userId: string, file: File): Prom
       .from("chore-proof")
       .upload(path, blob, { contentType: "image/jpeg" });
     if (!error) return path;
-  } catch {
-    // Fallback cleanly to compressed inline JPEG data URL if storage bucket is unavailable
+    console.error("Chore proof Storage upload failed:", error.message);
+  } catch (err) {
+    console.error("Chore proof Storage upload error:", err);
   }
 
-  return compressed;
+  throw new Error(
+    "Could not upload your photo proof right now. Please check your internet connection and try again.",
+  );
 }
 
 export async function resolveProofUrl(proof: string): Promise<string> {
@@ -1017,7 +1139,50 @@ export async function executeFamilyAction(
     family.members.filter((m) => m.role === "child" && !m.isManaged).map((m) => m.id),
   );
 
-  if (action === "complete_onboarding") {
+  if (action === "persist_onboarding_draft") {
+    const paydayFrequency =
+      payload["paydayFrequency"] === "monthly"
+        ? "monthly"
+        : payload["paydayFrequency"] === "weekly"
+          ? "weekly"
+          : undefined;
+    const paydayDay =
+      typeof payload["paydayDay"] === "number" ? Number(payload["paydayDay"]) : undefined;
+    const hasPin = "parentPin" in payload;
+    const parentPin =
+      hasPin && typeof payload["parentPin"] === "string" ? payload["parentPin"].trim() : undefined;
+    const managedChildren = Array.isArray(payload["managedChildren"])
+      ? (payload["managedChildren"] as ManagedChild[])
+      : undefined;
+    const pendingInvites = Array.isArray(payload["pendingInvites"])
+      ? (payload["pendingInvites"] as PendingInvite[])
+      : undefined;
+
+    await updateMyPreferences(family.userId, (prefs) => {
+      const freshBase = prefs.householdConfig ?? cfg;
+      const nextThemes: Record<string, ChildThemeColor> = { ...(freshBase.childThemes ?? {}) };
+      if (managedChildren) {
+        for (const mc of managedChildren) {
+          if (mc.themeColor) nextThemes[mc.id] = mc.themeColor;
+        }
+      }
+      return {
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            ...(paydayFrequency ? { paydayFrequency } : {}),
+            ...(paydayDay !== undefined ? { paydayDay } : {}),
+            ...(hasPin ? { parentPin: parentPin ?? "" } : {}),
+            ...(managedChildren ? { managedChildren, childThemes: nextThemes } : {}),
+            ...(pendingInvites ? { pendingInvites } : {}),
+          },
+          nowIso,
+          prefs.householdConfig,
+        ),
+      };
+    });
+  } else if (action === "complete_onboarding") {
     const parentName = String(payload["parentName"] ?? "").trim();
     const parentAvatar = String(payload["parentAvatar"] ?? "👩🏻");
     const paydayFrequency = payload["paydayFrequency"] === "monthly" ? "monthly" : "weekly";
@@ -1115,48 +1280,74 @@ export async function executeFamilyAction(
       ...(inviteCode ? { inviteCode } : {}),
     };
 
-    const nextInvites = [...(cfg.pendingInvites ?? [])];
-    if (inviteCode) {
-      nextInvites.push({
-        id: crypto.randomUUID(),
-        name,
-        ...(email ? { email } : {}),
-        role: "child",
-        code: inviteCode,
-        createdAt: nowIso,
-      });
-    }
-
-    await updateMyPreferences(family.userId, (prefs) => ({
-      ...prefs,
-      householdConfig: buildNextHouseholdConfig(
-        family,
-        {
-          managedChildren: [...(cfg.managedChildren ?? []), newChild],
-          pendingInvites: nextInvites,
-          childThemes: {
-            ...(cfg.childThemes ?? {}),
-            [newChild.id]: themeColor,
+    await updateMyPreferences(family.userId, (prefs) => {
+      const freshBase = prefs.householdConfig ?? cfg;
+      const freshInvites = [...(freshBase.pendingInvites ?? [])];
+      if (inviteCode) {
+        freshInvites.push({
+          id: crypto.randomUUID(),
+          name,
+          ...(email ? { email } : {}),
+          role: "child",
+          code: inviteCode,
+          createdAt: nowIso,
+        });
+      }
+      return {
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            managedChildren: [...(freshBase.managedChildren ?? []), newChild],
+            pendingInvites: freshInvites,
+            childThemes: {
+              ...(freshBase.childThemes ?? {}),
+              [newChild.id]: themeColor,
+            },
           },
-        },
-        nowIso,
-      ),
-    }));
+          nowIso,
+          prefs.householdConfig,
+        ),
+      };
+    });
   } else if (action === "remove_managed_child") {
     const id = String(payload["id"] ?? "");
-    await updateMyPreferences(family.userId, (prefs) => ({
-      ...prefs,
-      customGoals: (prefs.customGoals ?? []).filter((g) => g.childId !== id),
-      householdConfig: buildNextHouseholdConfig(
-        family,
-        {
-          managedChildren: (cfg.managedChildren ?? []).filter((mc) => mc.id !== id),
-          customChores: customChores.filter((c) => c.childId !== id),
-          customLedger: customLedger.filter((e) => e.childId !== id),
-        },
-        nowIso,
-      ),
-    }));
+    const childProofs = family.state.chores
+      .filter((c) => c.childId === id && c.proof)
+      .map((c) => c.proof);
+    await updateMyPreferences(family.userId, (prefs) => {
+      const freshBase = prefs.householdConfig ?? cfg;
+      const nextChildBuddies = { ...(freshBase.childBuddies ?? {}) };
+      const nextChildAvatars = { ...(freshBase.childAvatars ?? {}) };
+      const nextChildThemes = { ...(freshBase.childThemes ?? {}) };
+      const nextWeeklyBudgets = { ...(freshBase.weeklyBudgets ?? {}) };
+      const nextWeeklyBonusWeeks = { ...(freshBase.weeklyBonusWeeks ?? {}) };
+      delete nextChildBuddies[id];
+      delete nextChildAvatars[id];
+      delete nextChildThemes[id];
+      delete nextWeeklyBudgets[id];
+      delete nextWeeklyBonusWeeks[id];
+      return {
+        ...prefs,
+        customGoals: (prefs.customGoals ?? []).filter((g) => g.childId !== id),
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          {
+            managedChildren: (freshBase.managedChildren ?? []).filter((mc) => mc.id !== id),
+            customChores: (freshBase.customChores ?? []).filter((c) => c.childId !== id),
+            customLedger: (freshBase.customLedger ?? []).filter((e) => e.childId !== id),
+            childBuddies: nextChildBuddies,
+            childAvatars: nextChildAvatars,
+            childThemes: nextChildThemes,
+            weeklyBudgets: nextWeeklyBudgets,
+            weeklyBonusWeeks: nextWeeklyBonusWeeks,
+          },
+          nowIso,
+          prefs.householdConfig,
+        ),
+      };
+    });
+    void cleanupProofPhotos(childProofs);
   } else if (action === "save_pending_invite") {
     const invite: PendingInvite = {
       id: crypto.randomUUID(),
@@ -1173,9 +1364,10 @@ export async function executeFamilyAction(
       householdConfig: buildNextHouseholdConfig(
         family,
         {
-          pendingInvites: [...(cfg.pendingInvites ?? []), invite],
+          pendingInvites: [...(prefs.householdConfig?.pendingInvites ?? cfg.pendingInvites ?? []), invite],
         },
         nowIso,
+        prefs.householdConfig,
       ),
     }));
   } else if (action === "create_chore") {
@@ -1193,8 +1385,9 @@ export async function executeFamilyAction(
         ...prefs,
         householdConfig: buildNextHouseholdConfig(
           family,
-          { customChores: [...customChores, nextChore] },
+          { customChores: [...(prefs.householdConfig?.customChores ?? customChores), nextChore] },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
     }
@@ -1385,22 +1578,28 @@ export async function executeFamilyAction(
     }
   } else if (action === "delete_chore") {
     const id = String(payload["id"] ?? "");
+    const deletedChore = family.state.chores.find((c) => c.id === id);
     const isCustom = customChores.some((c) => c.id === id);
-    await updateMyPreferences(family.userId, (prefs) => ({
-      ...prefs,
-      householdConfig: buildNextHouseholdConfig(
-        family,
-        isCustom
-          ? { customChores: customChores.filter((c) => c.id !== id) }
-          : {
-              choreOverrides: {
-                ...(cfg.choreOverrides ?? {}),
-                [id]: { deleted: true, updatedAt: nowIso },
+    await updateMyPreferences(family.userId, (prefs) => {
+      const freshBase = prefs.householdConfig ?? cfg;
+      return {
+        ...prefs,
+        householdConfig: buildNextHouseholdConfig(
+          family,
+          isCustom
+            ? { customChores: (freshBase.customChores ?? []).filter((c) => c.id !== id) }
+            : {
+                choreOverrides: {
+                  ...(freshBase.choreOverrides ?? {}),
+                  [id]: { deleted: true, updatedAt: nowIso },
+                },
               },
-            },
-        nowIso,
-      ),
-    }));
+          nowIso,
+          prefs.householdConfig,
+        ),
+      };
+    });
+    if (deletedChore?.proof) void cleanupProofPhotos([deletedChore.proof]);
   } else if (action === "remove_all_chores") {
     if (family.role === "child") throw new Error("Only parents can remove chores");
     const childId = String(payload["childId"] ?? "all");
@@ -1410,20 +1609,26 @@ export async function executeFamilyAction(
     const latest = (await loadFamilyFromSupabase(supabase, family.userId)) ?? family;
     const patch = clearChoresPatch(latest, childId, nowIso);
     if (patch.clearedCount === 0) throw new Error("There are no chores to remove");
+    const clearedProofs = latest.state.chores
+      .filter((c) => (childId === "all" || c.childId === childId) && c.status !== "pending" && c.proof)
+      .map((c) => c.proof);
     await updateMyPreferences(family.userId, (prefs) => ({
       ...prefs,
       householdConfig: buildNextHouseholdConfig(
         latest,
         { customChores: patch.customChores, choreOverrides: patch.choreOverrides },
         nowIso,
+        prefs.householdConfig,
       ),
     }));
+    void cleanupProofPhotos(clearedProofs);
   } else if (action === "reset_chore") {
     const targetId = typeof payload["id"] === "string" ? payload["id"] : null;
     const targets = targetId
       ? family.state.chores.filter((c) => c.id === targetId)
       : family.state.chores.filter((c) => c.status === "approved" && c.frequency !== "once");
 
+    const resetProofs = targets.map((c) => c.proof);
     const newOverrides: Record<string, ChoreOverride> = {};
     let nextCustomChores = [...customChores];
 
@@ -1481,13 +1686,15 @@ export async function executeFamilyAction(
         {
           customChores: nextCustomChores,
           choreOverrides: {
-            ...(cfg.choreOverrides ?? {}),
+            ...(prefs.householdConfig?.choreOverrides ?? cfg.choreOverrides ?? {}),
             ...newOverrides,
           },
         },
         nowIso,
+        prefs.householdConfig,
       ),
     }));
+    void cleanupProofPhotos(resetProofs);
   } else if (action === "complete") {
     const id = String(payload["id"] ?? "");
     const proof = typeof payload["proof"] === "string" ? payload["proof"] : "";
@@ -1678,6 +1885,7 @@ export async function executeFamilyAction(
         ),
       }));
       void notifyHouseholdPush({ data: { action } }).catch(() => undefined);
+      if (chore.proof) void cleanupProofPhotos([chore.proof]);
     } else if (isIntermediateAllDays) {
       const progressNotice: Notice = {
         id: crypto.randomUUID(),
@@ -1780,6 +1988,7 @@ export async function executeFamilyAction(
         }));
       }
       void notifyHouseholdPush({ data: { action: "approve" } }).catch(() => undefined);
+      if (chore.proof) void cleanupProofPhotos([chore.proof]);
     } else if (!isCustom && !hasLocalPendingOverride) {
       const rpcActionPayload =
         action === "approve"
@@ -1927,8 +2136,9 @@ export async function executeFamilyAction(
         ...prefs,
         householdConfig: buildNextHouseholdConfig(
           family,
-          { customLedger: [...customLedger, paymentEntry] },
+          { customLedger: [...(prefs.householdConfig?.customLedger ?? customLedger), paymentEntry] },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
     }
@@ -2057,6 +2267,7 @@ export async function executeFamilyAction(
           ...(hasPinField ? { parentPin: parentPin ?? "" } : {}),
         },
         nowIso,
+        prefs.householdConfig,
       ),
     }));
   } else if (action === "clear_notifications") {
@@ -2076,23 +2287,26 @@ export async function executeFamilyAction(
         themeColor,
       }));
     } else {
-      const nextManaged = (cfg.managedChildren ?? []).map((mc) =>
-        mc.id === childId ? { ...mc, themeColor } : mc,
-      );
-      await updateMyPreferences(family.userId, (prefs) => ({
-        ...prefs,
-        householdConfig: buildNextHouseholdConfig(
-          family,
-          {
-            managedChildren: nextManaged,
-            childThemes: {
-              ...(cfg.childThemes ?? {}),
-              [childId]: themeColor,
+      await updateMyPreferences(family.userId, (prefs) => {
+        const freshBase = prefs.householdConfig ?? cfg;
+        return {
+          ...prefs,
+          householdConfig: buildNextHouseholdConfig(
+            family,
+            {
+              managedChildren: (freshBase.managedChildren ?? []).map((mc) =>
+                mc.id === childId ? { ...mc, themeColor } : mc,
+              ),
+              childThemes: {
+                ...(freshBase.childThemes ?? {}),
+                [childId]: themeColor,
+              },
             },
-          },
-          nowIso,
-        ),
-      }));
+            nowIso,
+            prefs.householdConfig,
+          ),
+        };
+      });
     }
   } else if (action === "apply_budget_split") {
     const rawBudgets = payload["weeklyBudgets"];
@@ -2237,11 +2451,12 @@ export async function executeFamilyAction(
           family,
           {
             childBuddies: {
-              ...(cfg.childBuddies ?? {}),
+              ...(prefs.householdConfig?.childBuddies ?? cfg.childBuddies ?? {}),
               [childId]: nextBuddy,
             },
           },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
     }
@@ -2294,19 +2509,20 @@ export async function executeFamilyAction(
           {
             managedChildren: nextManaged,
             childAvatars: {
-              ...(cfg.childAvatars ?? {}),
+              ...(prefs.householdConfig?.childAvatars ?? cfg.childAvatars ?? {}),
               [childId]: { avatar, updatedAt: nowIso },
             },
             ...(stampedBuddy
               ? {
                   childBuddies: {
-                    ...(cfg.childBuddies ?? {}),
+                    ...(prefs.householdConfig?.childBuddies ?? cfg.childBuddies ?? {}),
                     [childId]: stampedBuddy,
                   },
                 }
               : {}),
           },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
     }
@@ -2412,10 +2628,17 @@ export async function executeFamilyAction(
         householdConfig: buildNextHouseholdConfig(
           family,
           {
-            childBuddies: nextChildBuddies,
-            buddyEvents: [...(cfg.buddyEvents ?? []), cheerEvent].slice(-120),
+            childBuddies: {
+              ...(prefs.householdConfig?.childBuddies ?? cfg.childBuddies ?? {}),
+              ...nextChildBuddies,
+            },
+            buddyEvents: [
+              ...(prefs.householdConfig?.buddyEvents ?? cfg.buddyEvents ?? []),
+              cheerEvent,
+            ].slice(-120),
           },
           nowIso,
+          prefs.householdConfig,
         ),
       }));
     }

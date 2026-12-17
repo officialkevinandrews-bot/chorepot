@@ -22,6 +22,7 @@ import {
   restorePlayPurchases,
   startPlaySubscription,
   startStripeCheckout,
+  subscribePlayPurchaseRefresh,
   type PlayPlanOffer,
 } from "./billing-client";
 import {
@@ -61,15 +62,40 @@ export function SubscriptionStatusBanner({
       >
         <div className="min-w-0 flex-1">
           <strong className="block font-extrabold">
-            Your {TRIAL_DAYS}-day free trial has ended — read-only mode
+            {ent.hadPaidSubscription
+              ? "Your Chorepot subscription has ended — read-only mode"
+              : `Your ${TRIAL_DAYS}-day free trial has ended — read-only mode`}
           </strong>
           <span className="text-xs text-amber-900/90">
-            All pocket-money balances, avatars, and Buddy items are safely preserved. Subscribe in
-            Parent Settings to keep approving chores and payouts.
+            All pocket-money balances, avatars, and Buddy items are safely preserved.{" "}
+            {ent.hadPaidSubscription ? "Renew" : "Subscribe"} in Parent Settings to keep approving
+            chores and payouts.
           </span>
         </div>
         <Button type="button" size="sm" onClick={onOpenBilling}>
-          <Crown size={14} /> View plans
+          <Crown size={14} /> {ent.hadPaidSubscription ? "Renew plan" : "View plans"}
+        </Button>
+      </div>
+    );
+  }
+
+  if (ent.isPastDue) {
+    return (
+      <div
+        role="status"
+        className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+      >
+        <div className="min-w-0 flex-1">
+          <strong className="block font-extrabold">
+            Action needed: payment issue on your Chorepot plan
+          </strong>
+          <span className="text-xs text-amber-900/90">
+            Your family still has access during the grace period. Update your payment method in
+            Parent Settings so chores and Buddies aren’t paused.
+          </span>
+        </div>
+        <Button type="button" size="sm" onClick={onOpenBilling}>
+          <CreditCard size={14} /> Fix payment
         </Button>
       </div>
     );
@@ -139,14 +165,28 @@ export function ParentBillingPanel({
   const [playPlans, setPlayPlans] = useState<PlayPlanOffer[]>([]);
   const [busy, setBusy] = useState(false);
   const [inPlayApp, setInPlayApp] = useState(false);
+  const [confirmStripeSwitch, setConfirmStripeSwitch] = useState(false);
 
   useEffect(() => {
     const playMode = isRunningInPlayStoreApp() || isPlayBillingAvailable();
     setInPlayApp(playMode);
     if (playMode && isPlayBillingAvailable()) {
       void queryPlayBillingPlans().then(setPlayPlans);
+      return subscribePlayPurchaseRefresh(() => {
+        void restorePlayPurchases(householdId).then((res) => {
+          if (res.ok && res.restoredCount > 0) {
+            toast.success("Your Google Play subscription is now active!");
+            onSubscriptionChanged();
+          }
+        });
+      });
     }
-  }, []);
+    return undefined;
+  }, [householdId, onSubscriptionChanged]);
+
+  useEffect(() => {
+    setConfirmStripeSwitch(false);
+  }, [period, childCount]);
 
   const billedCount = billedChildTier(childCount);
   const activeBasePlanId = playBasePlanIdFor(childCount, period);
@@ -155,7 +195,38 @@ export function ParentBillingPanel({
   const unitLabel = period === "yearly" ? "per year" : "per month";
   const yearlySaving = subscriptionYearlySavingPence(childCount);
 
-  async function handleSubscribe() {
+  const isActiveStripe = ent.mode === "active" && ent.provider === "stripe";
+  const isActivePlay = ent.mode === "active" && ent.provider === "google_play";
+  const crossProviderMismatch =
+    (inPlayApp && isActiveStripe) || (!inPlayApp && isActivePlay);
+  const periodChanged =
+    ent.mode === "active" && ent.billingPeriod !== null && period !== ent.billingPeriod;
+  const tierChanged = ent.mode === "active" && billedCount !== ent.licensedTier;
+  const canSwitchActivePlan =
+    ent.mode === "active" && !crossProviderMismatch && (periodChanged || tierChanged);
+  const showSubscribeOrSwitchButton =
+    !crossProviderMismatch && (ent.mode !== "active" || canSwitchActivePlan);
+
+  function primaryActionLabel(): string {
+    if (busy) return "Updating plan…";
+    if (ent.mode !== "active") {
+      return inPlayApp ? "Subscribe with Google Play" : "Subscribe now";
+    }
+    if (ent.needsSeatUpgrade) {
+      return `Upgrade to ${tierLabelFor(billedCount)}`;
+    }
+    if (ent.canDowngradeSeats && !periodChanged) {
+      return `Downgrade to ${tierLabelFor(billedCount)}`;
+    }
+    if (periodChanged) {
+      return period === "yearly"
+        ? `Switch to Yearly (save ${money(yearlySaving)}/yr)`
+        : "Switch to Monthly";
+    }
+    return `Update plan (${tierLabelFor(billedCount)})`;
+  }
+
+  async function executeSubscribeOrSwitch() {
     setBusy(true);
     try {
       if (inPlayApp) {
@@ -164,13 +235,25 @@ export function ParentBillingPanel({
           childCount,
           period,
           existingPurchaseToken: subscription?.googlePlayPurchaseToken ?? null,
+          oldBasePlanId: subscription?.googlePlayBasePlanId ?? null,
         });
         if (res.cancelled) return;
+        if (res.pending) {
+          toast.message(
+            res.error ??
+              "Your Google Play purchase is pending approval and will activate automatically.",
+          );
+          return;
+        }
         if (!res.ok) {
           toast.error(res.error ?? "Google Play subscription could not be completed.");
           return;
         }
-        toast.success("Welcome to Chorepot! Your family subscription is now active.");
+        toast.success(
+          ent.mode === "active"
+            ? "Your Google Play subscription plan has been updated!"
+            : "Welcome to Chorepot! Your family subscription is now active.",
+        );
         onSubscriptionChanged();
       } else {
         const res = await startStripeCheckout({ householdId, childCount, period });
@@ -180,7 +263,16 @@ export function ParentBillingPanel({
       }
     } finally {
       setBusy(false);
+      setConfirmStripeSwitch(false);
     }
+  }
+
+  function handlePrimaryButtonClick() {
+    if (!inPlayApp && isActiveStripe && canSwitchActivePlan && !confirmStripeSwitch) {
+      setConfirmStripeSwitch(true);
+      return;
+    }
+    void executeSubscribeOrSwitch();
   }
 
   async function handleRestore() {
@@ -201,7 +293,15 @@ export function ParentBillingPanel({
   }
 
   async function handleManage() {
-    if (inPlayApp || ent.provider === "google_play") {
+    if (ent.provider === "google_play") {
+      openPlaySubscriptionManagement();
+      return;
+    }
+    if (inPlayApp && ent.provider === "stripe") {
+      toast.message("Open chorepot.co.uk in your web browser to manage your web subscription.");
+      return;
+    }
+    if (inPlayApp) {
       openPlaySubscriptionManagement();
       return;
     }
@@ -231,13 +331,19 @@ export function ParentBillingPanel({
           </span>
         )}
         {ent.mode === "active" && (
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900">
-            Active · {tierLabelFor(ent.licensedTier)}
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+              ent.isPastDue
+                ? "bg-amber-100 text-amber-900"
+                : "bg-emerald-100 text-emerald-900"
+            }`}
+          >
+            {ent.isPastDue ? "Payment issue" : "Active"} · {tierLabelFor(ent.licensedTier)}
           </span>
         )}
         {ent.mode === "expired" && (
           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
-            Trial ended · Read-only
+            {ent.hadPaidSubscription ? "Plan ended · Read-only" : "Trial ended · Read-only"}
           </span>
         )}
         {ent.mode === "pre_billing" && (
@@ -304,27 +410,59 @@ export function ParentBillingPanel({
             </ul>
           </div>
 
+          {crossProviderMismatch && (
+            <p className="rounded-lg border border-border bg-background px-3 py-2 text-[11px] text-muted-foreground">
+              {inPlayApp && isActiveStripe
+                ? "Your active family subscription is billed through chorepot.co.uk on the web. Sign in at chorepot.co.uk in any browser to change or cancel your plan."
+                : "Your active family subscription is billed through Google Play. Use Google Play Subscriptions below to manage or cancel your plan."}
+            </p>
+          )}
+
+          {confirmStripeSwitch && !inPlayApp && isActiveStripe && (
+            <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
+              <strong className="block font-extrabold text-foreground">
+                Confirm plan change to {displayPrice} {unitLabel} ({tierLabelFor(billedCount)})?
+              </strong>
+              <p className="text-muted-foreground">
+                Your existing Stripe subscription will be updated right away with automatic
+                proration on your saved payment method.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void executeSubscribeOrSwitch()}
+                >
+                  {busy ? "Updating…" : "Confirm plan change"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setConfirmStripeSwitch(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
-            {ent.mode !== "active" || ent.needsSeatUpgrade ? (
+            {showSubscribeOrSwitchButton && !confirmStripeSwitch ? (
               <Button
                 type="button"
                 size="sm"
                 className="flex-1"
                 disabled={busy}
-                onClick={() => void handleSubscribe()}
+                onClick={handlePrimaryButtonClick}
               >
-                <CreditCard size={14} />{" "}
-                {busy
-                  ? "Opening checkout…"
-                  : ent.needsSeatUpgrade
-                    ? `Upgrade to ${tierLabelFor(billedCount)}`
-                    : inPlayApp
-                      ? "Subscribe with Google Play"
-                      : "Subscribe now"}
+                <CreditCard size={14} /> {primaryActionLabel()}
               </Button>
             ) : null}
 
-            {ent.mode === "active" && (
+            {ent.mode === "active" && !(inPlayApp && isActiveStripe) && (
               <Button
                 type="button"
                 size="sm"
@@ -333,13 +471,11 @@ export function ParentBillingPanel({
                 onClick={() => void handleManage()}
               >
                 <ExternalLink size={13} />{" "}
-                {inPlayApp || ent.provider === "google_play"
-                  ? "Manage in Google Play"
-                  : "Manage billing & cancel"}
+                {isActivePlay ? "Manage in Google Play" : "Manage billing & cancel"}
               </Button>
             )}
 
-            {inPlayApp && (
+            {inPlayApp && !isActiveStripe && (
               <Button
                 type="button"
                 size="sm"

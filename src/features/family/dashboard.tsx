@@ -9,7 +9,6 @@ import {
   Users,
   Settings,
   Bell,
-  ChevronDown,
   ChevronRight,
   Plus,
   ArrowUpRight,
@@ -59,7 +58,7 @@ import {
   ParentBillingPanel,
   SubscriptionStatusBanner,
 } from "./billing-panel";
-import { enablePush } from "./push";
+import { enablePush, isWebPushConfigured } from "./push";
 import {
   CHILD_THEMES,
   CHORE_CATEGORIES,
@@ -104,16 +103,20 @@ import {
   type ChoreFrequency,
   type ChoreRewardMode,
   type Goal,
+  type Member,
   type StarterChoreTemplate,
 } from "./model";
 import { AndroidDownloadCard } from "./android-download-card";
 import {
   DEFAULT_CHILD_AVATAR_KEY,
+  DEFAULT_PARENT_AVATAR_KEY,
   avatarValueForKey,
+  parentAvatarValueForKey,
   resolveBuddyAvatarForChild,
   type ChildAvatarDef,
 } from "./avatars";
-import { AvatarBadge, ChildAvatarPicker } from "./avatar-ui";
+import { AvatarBadge, ChildAvatarPicker, ParentAvatarPicker } from "./avatar-ui";
+import { WeeklyFamilyRecapCard } from "./weekly-recap-card";
 import {
   PARENT_BONUS_TREAT_STARS,
   SIBLING_CHEER_RECEIVER_STARS,
@@ -177,6 +180,8 @@ const modalTitles: Record<string, string> = {
   unlock_pin: "Enter Parent PIN",
   budget_split: "Auto-split weekly pocket money",
   clear_chores: "Remove all chores?",
+  confirm_remove_child: "Remove child profile?",
+  confirm_achieve_goal: "Mark savings goal achieved?",
 };
 
 export function Dashboard({
@@ -203,6 +208,8 @@ export function Dashboard({
   const [view, setView] = useState(initialView ?? "Overview");
   const [child, setChild] = useState("all");
   const [kidModeChildId, setKidModeChildId] = useState(initialKidMode ?? "");
+  const [pendingModeTarget, setPendingModeTarget] = useState<string>("");
+  const [childToRemove, setChildToRemove] = useState<Member | null>(null);
   const [pinInput, setPinInput] = useState("");
   const [modal, setModal] = useState<string | null>(null);
   const [planWizardOpen, setPlanWizardOpen] = useState(false);
@@ -216,7 +223,8 @@ export function Dashboard({
   const [newChildName, setNewChildName] = useState("");
   const [newChildAvatar, setNewChildAvatar] = useState(avatarValueForKey(DEFAULT_CHILD_AVATAR_KEY));
   const [settingsAvatar, setSettingsAvatar] = useState(
-    family.members.find((m) => m.id === family.userId)?.avatar ?? "👩🏻",
+    family.members.find((m) => m.id === family.userId)?.avatar ??
+      parentAvatarValueForKey(DEFAULT_PARENT_AVATAR_KEY),
   );
   const [reviewBonusNote, setReviewBonusNote] = useState("");
   const [newChildTheme, setNewChildTheme] = useState<ChildThemeColor>("sunset");
@@ -276,6 +284,12 @@ export function Dashboard({
   const profile =
     data.members.find((m) => m.id === (isChild ? activeChild : data.userId)) ?? data.members[0];
   const pending = fullData.state.chores.filter((c) => c.status === "pending");
+  const visiblePendingCount = isChild
+    ? pending.filter((c) => c.childId === activeChild).length
+    : pending.length;
+  const visibleGoals = data.state.goals.filter((g) =>
+    isChild ? g.childId === activeChild : child === "all" || g.childId === child,
+  );
   const clearPreview = clearChoreList(data.state.chores, clearScope);
   const filtered = data.state.chores.filter((c) =>
     isChild ? c.childId === activeChild : child === "all" || c.childId === child,
@@ -421,7 +435,22 @@ export function Dashboard({
   }
 
   function handleModeChange(nextId: string) {
+    // Whenever Kid Mode is already active, ANY switch (back to Parent view OR to a sibling's view)
+    // must pass through the Parent PIN / Grown-up check so children can't tamper with sibling Buddies or goals.
+    if (inKidMode && nextId !== kidModeChildId) {
+      setPendingModeTarget(nextId);
+      setPinInput("");
+      if (!data.config?.parentPin) {
+        setParentGateQuestion({
+          a: 6 + Math.floor(Math.random() * 4),
+          b: 4 + Math.floor(Math.random() * 6),
+        });
+      }
+      setModal("unlock_pin");
+      return;
+    }
     if (nextId === "") {
+      setPendingModeTarget("");
       setPinInput("");
       if (!data.config?.parentPin) {
         setParentGateQuestion({
@@ -473,7 +502,26 @@ export function Dashboard({
     };
   }, []);
 
+  const subscriptionEntitlement = resolveSubscriptionEntitlement(
+    data.subscription,
+    children.length,
+  );
+
+  function guardReadOnlyWrite(): boolean {
+    if (!subscriptionEntitlement.isReadOnly) return false;
+    toast.error(
+      subscriptionEntitlement.hadPaidSubscription
+        ? "Your Chorepot subscription has ended. Renew in Parent Settings to make changes—all balances and Buddies are safely saved."
+        : "Your 14-day free trial has ended. Subscribe in Parent Settings to make changes—all balances and Buddies are safely saved.",
+    );
+    if (!isChild && !inKidMode) {
+      open("settings");
+    }
+    return true;
+  }
+
   function saveBuddyStateDebounced(childId: string, nextBuddy: BuddyState) {
+    if (guardReadOnlyWrite()) return;
     const baseData = dataRef.current;
     setData({
       ...baseData,
@@ -493,6 +541,7 @@ export function Dashboard({
   }
 
   async function saveBuddyState(childId: string, nextBuddy: BuddyState, successToast?: string) {
+    if (guardReadOnlyWrite()) return;
     const baseData = dataRef.current;
     const optimistic: Family = {
       ...baseData,
@@ -510,8 +559,10 @@ export function Dashboard({
         childId,
         buddyState: nextBuddy,
       });
-      setData(updated);
-      queryClient.setQueryData(["family"], updated);
+      if (buddyWriteInFlightRef.current === 1) {
+        setData(updated);
+        queryClient.setQueryData(["family"], updated);
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save buddy progress");
     } finally {
@@ -524,7 +575,7 @@ export function Dashboard({
     avatarValue: string,
     nextDef: ChildAvatarDef,
   ) {
-    if (!activeBuddyState) return;
+    if (!activeBuddyState || guardReadOnlyWrite()) return;
     const baseData = dataRef.current;
     const oldDef = activeBuddyAvatarDef;
     const isUsingDefaultName =
@@ -551,8 +602,10 @@ export function Dashboard({
         avatar: avatarValue,
         buddyState: nextBuddy,
       });
-      setData(updated);
-      queryClient.setQueryData(["family"], updated);
+      if (buddyWriteInFlightRef.current === 1) {
+        setData(updated);
+        queryClient.setQueryData(["family"], updated);
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not switch buddy");
     } finally {
@@ -561,7 +614,7 @@ export function Dashboard({
   }
 
   async function handleSendSiblingCheer(toChildId: string, message: string) {
-    if (!activeChild || !activeBuddyState || !activeChildMember) return;
+    if (!activeChild || !activeBuddyState || !activeChildMember || guardReadOnlyWrite()) return;
     const todayStr = localDateKey();
     if (activeBuddyState.lastCheerSentDateByTarget[toChildId] === todayStr) {
       toast.info("Already sent a high-five cheer today!");
@@ -570,13 +623,13 @@ export function Dashboard({
     const targetMember = data.members.find((m) => m.id === toChildId);
     setBusy(true);
     try {
-      const updated = await executeFamilyAction(data, "buddy_send_cheer", {
+      const updated = await executeFamilyAction(dataRef.current, "buddy_send_cheer", {
         fromChildId: activeChild,
         toChildId,
         message,
       });
       setData(updated);
-      onRefresh?.();
+      queryClient.setQueryData(["family"], updated);
       toast.success(
         `High-five sent to ${targetMember?.name ?? "sibling"}! (+${SIBLING_CHEER_SENDER_STARS}⭐ kindness bonus)`,
       );
@@ -587,22 +640,11 @@ export function Dashboard({
     }
   }
 
-  const subscriptionEntitlement = resolveSubscriptionEntitlement(
-    data.subscription,
-    children.length,
-  );
-
   async function act(action: string, payload: Record<string, unknown>): Promise<boolean> {
     if (
-      subscriptionEntitlement.isReadOnly &&
-      !["profile", "clear_notifications"].includes(action)
+      !["profile", "clear_notifications"].includes(action) &&
+      guardReadOnlyWrite()
     ) {
-      toast.error(
-        "Your 14-day free trial has ended. Subscribe in Parent Settings to make changes—all balances and Buddies are safely saved.",
-      );
-      if (!isChild && !inKidMode) {
-        open("settings");
-      }
       return false;
     }
     setBusy(true);
@@ -619,7 +661,6 @@ export function Dashboard({
       const updatedFamily = await executeFamilyAction(dataRef.current, action, payload);
       setData(updatedFamily);
       queryClient.setQueryData(["family"], updatedFamily);
-      onRefresh?.();
 
       const successMsg =
         action === "approve"
@@ -794,13 +835,21 @@ export function Dashboard({
         ? data.config.parentPin
         : String(parentGateQuestion.a * parentGateQuestion.b);
       if (pinInput.trim() === expected) {
-        setKidModeChildId("");
+        const target = pendingModeTarget;
+        setKidModeChildId(target);
         if (typeof window !== "undefined") {
-          localStorage.removeItem("chorepot-kid-mode");
+          if (target) {
+            localStorage.setItem("chorepot-kid-mode", target);
+          } else {
+            localStorage.removeItem("chorepot-kid-mode");
+          }
         }
         setModal(null);
         setView("Overview");
-        toast.success("Back in Parent view");
+        const targetChild = target ? children.find((c) => c.id === target) : null;
+        toast.success(
+          targetChild ? `Switched to ${targetChild.name}’s Kid Mode` : "Back in Parent view",
+        );
       } else {
         toast.error(data.config?.parentPin ? "Incorrect Parent PIN" : "Not quite — try again");
       }
@@ -975,6 +1024,7 @@ export function Dashboard({
         amount: Math.round(Number(value("amount")) * 100),
       });
     } else if (modal === "complete" && selected && "value" in selected) {
+      if (guardReadOnlyWrite()) return;
       if (selected.requirePhoto && !proof) {
         toast.error("Please attach a photo proof for this chore.");
         return;
@@ -992,6 +1042,7 @@ export function Dashboard({
       }
       await act("complete", { id: selected.id, proof: path });
     } else if (modal === "invite") {
+      if (guardReadOnlyWrite()) return;
       setBusy(true);
       try {
         if (inviteTab === "direct_child") {
@@ -1005,7 +1056,7 @@ export function Dashboard({
             if (error) throw new Error(error.message);
             code = generated ?? "";
           }
-          const updated = await executeFamilyAction(data, "add_managed_child", {
+          const updated = await executeFamilyAction(dataRef.current, "add_managed_child", {
             name: newChildName,
             avatar: newChildAvatar,
             themeColor: newChildTheme,
@@ -1013,7 +1064,7 @@ export function Dashboard({
             inviteCode: code,
           });
           setData(updated);
-          onRefresh?.();
+          queryClient.setQueryData(["family"], updated);
           toast.success(`${newChildName.trim()} added to your family!`);
           if (code) {
             setInviteEmail(email);
@@ -1032,14 +1083,14 @@ export function Dashboard({
           });
           if (error) throw new Error(error.message);
           if (code) {
-            const updated = await executeFamilyAction(data, "save_pending_invite", {
+            const updated = await executeFamilyAction(dataRef.current, "save_pending_invite", {
               name: inviteName || (role === "co_parent" ? "Co-parent" : "Child"),
               email,
               role,
               code,
             });
             setData(updated);
-            onRefresh?.();
+            queryClient.setQueryData(["family"], updated);
             setInvite(code);
           }
         }
@@ -1061,12 +1112,12 @@ export function Dashboard({
       const celebrationsChecked = f.get("celebrations") === "on";
       setBusy(true);
       try {
-        let latestFamily = await executeFamilyAction(data, "update_profile", {
+        let latestFamily = await executeFamilyAction(dataRef.current, "update_profile", {
           name: value("name"),
-          avatar: isChild ? settingsAvatar : value("avatar"),
+          avatar: settingsAvatar,
           celebrations: celebrationsChecked,
         });
-        if (!isChild) {
+        if (!isChild && !subscriptionEntitlement.isReadOnly) {
           latestFamily = await executeFamilyAction(latestFamily, "update_config", {
             paydayFrequency: paydayFreq,
             paydayDay: paydayDay,
@@ -1075,7 +1126,6 @@ export function Dashboard({
         }
         setData(latestFamily);
         queryClient.setQueryData(["family"], latestFamily);
-        onRefresh?.();
         toast.success("Profile updated");
         setModal(null);
       } catch (err) {
@@ -1083,6 +1133,11 @@ export function Dashboard({
       } finally {
         setBusy(false);
       }
+    } else if (modal === "confirm_remove_child" && childToRemove) {
+      const ok = await act("remove_managed_child", { id: childToRemove.id });
+      if (ok) setChildToRemove(null);
+    } else if (modal === "confirm_achieve_goal" && selected && "target" in selected) {
+      await act("achieve_goal", { id: selected.id });
     }
   }
 
@@ -1301,7 +1356,6 @@ export function Dashboard({
             <strong>{data.name.replace("The ", "").replace(" family", "")}</strong>
             <small>Our happy little team</small>
           </div>
-          <ChevronDown size={15} />
         </div>
         <div className="nav-label">FAMILY SPACE</div>
         <nav>
@@ -1317,8 +1371,8 @@ export function Dashboard({
             >
               <n.icon size={18} />
               {n.name}
-              {n.name === "Chores" && pending.length > 0 && (
-                <span className="nav-count">{pending.length}</span>
+              {n.name === "Chores" && visiblePendingCount > 0 && (
+                <span className="nav-count">{visiblePendingCount}</span>
               )}
               {n.name === "My Buddy" && activeBuddyHasAlert && (
                 <span className="nav-buddy-dot" aria-label="Buddy update" />
@@ -1410,14 +1464,44 @@ export function Dashboard({
               <Bell />
               {(visibleNotifications.length > 0 || (!isChild && pending.length > 0)) && <span />}
             </Button>
-            <AvatarBadge
-              avatar={profile?.avatar}
-              name={profile?.name}
-              wearables={wearablesFor(profile?.id)}
-              wearableColors={wearableColorsFor(profile?.id)}
-              size="sm"
-              className="top-avatar"
-            />
+            {!inKidMode && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="topbar-settings-button"
+                aria-label="Settings & subscription"
+                title="Settings & subscription"
+                onClick={() => open("settings")}
+              >
+                <Settings size={18} />
+              </Button>
+            )}
+            {!inKidMode ? (
+              <button
+                type="button"
+                className="top-avatar-btn"
+                aria-label="Open profile & settings"
+                onClick={() => open("settings")}
+              >
+                <AvatarBadge
+                  avatar={profile?.avatar}
+                  name={profile?.name}
+                  wearables={wearablesFor(profile?.id)}
+                  wearableColors={wearableColorsFor(profile?.id)}
+                  size="sm"
+                  className="top-avatar"
+                />
+              </button>
+            ) : (
+              <AvatarBadge
+                avatar={profile?.avatar}
+                name={profile?.name}
+                wearables={wearablesFor(profile?.id)}
+                wearableColors={wearableColorsFor(profile?.id)}
+                size="sm"
+                className="top-avatar"
+              />
+            )}
           </div>
         </header>
 
@@ -1496,12 +1580,6 @@ export function Dashboard({
               {!isChild && (
                 <Button onClick={() => open("chore")} className="add-chore">
                   <Plus /> Add a chore
-                </Button>
-              )}
-              {isChild && view === "Pocket money" && (
-                <Button onClick={() => open("goal")}>
-                  <Plus />
-                  New savings goal
                 </Button>
               )}
             </div>
@@ -2179,7 +2257,7 @@ export function Dashboard({
 
                   <section className="piggy-banner">
                     <img
-                      src="/piggy-bank.png"
+                      src="/piggy-bank.webp"
                       alt="Pink piggy bank with gold coins and a growing sprout"
                     />
                     <div>
@@ -2194,6 +2272,14 @@ export function Dashboard({
                       </Button>
                     </div>
                   </section>
+
+                  {!isChild && !inKidMode && children.length > 0 && (
+                    <WeeklyFamilyRecapCard
+                      family={fullData}
+                      paydayLabel={paydayInfo.scheduleText}
+                      onOpenPayday={() => setView("Pocket money")}
+                    />
+                  )}
                 </div>
               </div>
             </>
@@ -2427,11 +2513,7 @@ export function Dashboard({
                   )}
                 </div>
                 <div className="goals-grid">
-                  {data.state.goals
-                    .filter((g) =>
-                      isChild ? g.childId === activeChild : child === "all" || g.childId === child,
-                    )
-                    .map((g) => {
+                  {visibleGoals.map((g) => {
                       const pct = Math.min(
                         100,
                         Math.round((g.saved / Math.max(1, g.target)) * 100),
@@ -2499,7 +2581,13 @@ export function Dashboard({
                                 variant="ghost"
                                 size="sm"
                                 disabled={busy}
-                                onClick={() => act("achieve_goal", { id: g.id })}
+                                onClick={() => {
+                                  if (g.saved < g.target) {
+                                    open("confirm_achieve_goal", g);
+                                  } else {
+                                    void act("achieve_goal", { id: g.id });
+                                  }
+                                }}
                               >
                                 <Trophy size={13} /> Mark achieved
                               </Button>
@@ -2509,7 +2597,7 @@ export function Dashboard({
                       );
                     })}
                 </div>
-                {!data.state.goals.length && (
+                {visibleGoals.length === 0 && (
                   <div className="empty-state">Every big dream starts with a little goal.</div>
                 )}
               </section>
@@ -2577,7 +2665,10 @@ export function Dashboard({
                           size="icon"
                           aria-label={`Remove ${m.name}`}
                           disabled={busy}
-                          onClick={() => act("remove_managed_child", { id: m.id })}
+                          onClick={() => {
+                            setChildToRemove(m);
+                            open("confirm_remove_child");
+                          }}
                         >
                           <Trash2 size={14} />
                         </Button>
@@ -2719,7 +2810,9 @@ export function Dashboard({
                 </div>
               )}
 
-              <AndroidDownloadCard showQr title="Install Chorepot on Android phones & tablets" />
+              {!isChild && (
+                <AndroidDownloadCard showQr title="Install Chorepot on Android phones & tablets" />
+              )}
             </section>
           )}
 
@@ -2773,15 +2866,21 @@ export function Dashboard({
                 ? "Add a child directly for Kid Mode, or create an invite link for their own device."
                 : modal === "complete"
                   ? "Your parent will give it a thumbs up before you earn your pocket money."
-                  : modal === "unlock_pin"
-                    ? data.config?.parentPin
-                      ? "Enter your 4-digit Parent PIN to return to Parent view."
-                      : "Quick grown-up check before leaving Kid Mode."
-                    : modal === "clear_chores"
-                      ? "This can’t be undone, so check before you confirm."
-                      : modal === "budget_split"
-                        ? "Set a weekly pocket money budget per child and Chorepot will split it to the exact penny by priority and weekly frequency."
-                        : "Little steps, happy families."}
+                    : modal === "unlock_pin"
+                      ? data.config?.parentPin
+                        ? pendingModeTarget
+                          ? "Enter your 4-digit Parent PIN to switch profiles."
+                          : "Enter your 4-digit Parent PIN to return to Parent view."
+                        : "Quick grown-up check before switching out of Kid Mode."
+                      : modal === "clear_chores"
+                        ? "This can’t be undone, so check before you confirm."
+                        : modal === "confirm_remove_child"
+                          ? "Removing a child profile permanently erases their chores, pocket-money history, and Buddy items."
+                          : modal === "confirm_achieve_goal"
+                            ? "This goal still has some left to save — mark it reached now?"
+                            : modal === "budget_split"
+                              ? "Set a weekly pocket money budget per child and Chorepot will split it to the exact penny by priority and weekly frequency."
+                              : "Little steps, happy families."}
             </DialogDescription>
           </DialogHeader>
 
@@ -4251,26 +4350,74 @@ export function Dashboard({
                     <CheckCheck size={15} /> Clear notifications
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      const token = await enablePush();
-                      const { error } = await supabase
-                        .from("push_devices")
-                        .upsert({ user_id: data.userId, token });
-                      if (error) throw error;
-                      toast.success("Lock-screen alerts enabled");
-                    } catch (e) {
-                      toast.error(e instanceof Error ? e.message : "Alerts unavailable");
-                    }
-                  }}
-                >
-                  <Bell />
-                  Enable lock-screen alerts
-                </Button>
+                {!isChild && !inKidMode && !isApk && isWebPushConfigured() && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      try {
+                        const token = await enablePush();
+                        const { error } = await supabase
+                          .from("push_devices")
+                          .upsert({ user_id: data.userId, token });
+                        if (error) throw error;
+                        toast.success("Lock-screen alerts enabled");
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Alerts unavailable");
+                      }
+                    }}
+                  >
+                    <Bell />
+                    Enable lock-screen alerts
+                  </Button>
+                )}
               </>
+            )}
+
+            {modal === "confirm_remove_child" && childToRemove && (
+              <div className="space-y-3">
+                <p className="text-sm text-foreground">
+                  Are you sure you want to remove <strong>{childToRemove.name}</strong> from your
+                  family? Their chores, pocket-money tally, and Buddy progress will be removed.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" variant="destructive" disabled={busy}>
+                    <Trash2 size={14} /> {busy ? "Removing…" : `Remove ${childToRemove.name}`}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setChildToRemove(null);
+                      setModal(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {modal === "confirm_achieve_goal" && selected && "target" in selected && (
+              <div className="space-y-3">
+                <p className="text-sm text-foreground">
+                  <strong>
+                    {selected.emoji} {selected.title}
+                  </strong>{" "}
+                  currently has <strong>{money(selected.saved)}</strong> saved of{" "}
+                  <strong>{money(selected.target)}</strong> (
+                  {money(Math.max(0, selected.target - selected.saved))} remaining). Mark it as
+                  achieved anyway?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={busy}>
+                    <Trophy size={14} /> Yes, mark achieved!
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setModal(null)}>
+                    Keep saving
+                  </Button>
+                </div>
+              </div>
             )}
 
             {modal === "settings" && (
@@ -4289,14 +4436,13 @@ export function Dashboard({
                     />
                   </div>
                 ) : (
-                  <label>
-                    Choose your avatar
-                    <select name="avatar" defaultValue={profile?.avatar}>
-                      {["👩🏻", "👨🏻", "👩🏽", "👨🏽", "👩🏾", "👨🏾", "🌱", "🦊"].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <div>
+                    <span className="field-label">Choose your grown-up avatar</span>
+                    <ParentAvatarPicker
+                      value={settingsAvatar}
+                      onChange={(val) => setSettingsAvatar(val)}
+                    />
+                  </div>
                 )}
                 <label className="checkbox-label">
                   <input name="celebrations" type="checkbox" defaultChecked={celebrationsEnabled} />
@@ -4363,41 +4509,58 @@ export function Dashboard({
                   </>
                 )}
                 <Button disabled={busy}>Save profile</Button>
-                {!isChild && (
-                  <>
-                    <ParentBillingPanel
-                      householdId={data.id}
-                      subscription={data.subscription}
-                      childCount={children.length}
-                      onSubscriptionChanged={() => {
-                        onRefresh?.();
-                        void queryClient.invalidateQueries({ queryKey: ["family"] });
-                      }}
-                    />
-                    <p className="text-sm text-muted-foreground">
-                      Need a hand? Email{" "}
-                      <a
-                        className="font-semibold text-primary underline"
-                        href={`mailto:${SUPPORT_EMAIL}`}
-                      >
-                        {SUPPORT_EMAIL}
-                      </a>
-                    </p>
-                    <ParentAccountDeletionSection householdId={data.id} />
-                  </>
-                )}
-                {!isApk && (
-                  <>
-                    <AndroidDownloadCard variant="compact" />
-                    <p className="text-sm text-muted-foreground">
-                      On your phone or tablet, you can also add Chorepot to your home screen from
-                      your browser’s menu.
-                    </p>
-                  </>
-                )}
               </>
             )}
           </form>
+
+          {modal === "settings" && (
+            <div className="mt-4 space-y-4">
+              {!isChild && (
+                <>
+                  <ParentBillingPanel
+                    householdId={data.id}
+                    subscription={data.subscription}
+                    childCount={children.length}
+                    onSubscriptionChanged={() => {
+                      onRefresh?.();
+                      void queryClient.invalidateQueries({ queryKey: ["family"] });
+                    }}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    Need a hand? Email{" "}
+                    <a
+                      className="font-semibold text-primary underline"
+                      href={`mailto:${SUPPORT_EMAIL}`}
+                    >
+                      {SUPPORT_EMAIL}
+                    </a>
+                  </p>
+                  <ParentAccountDeletionSection householdId={data.id} />
+                </>
+              )}
+              {!isApk && (
+                <>
+                  <AndroidDownloadCard variant="compact" />
+                  <p className="text-sm text-muted-foreground">
+                    On your phone or tablet, you can also add Chorepot to your home screen from your
+                    browser’s menu.
+                  </p>
+                </>
+              )}
+              {!inKidMode && (
+                <div className="border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void logout()}
+                  >
+                    <LogOut size={15} /> Sign out
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -4414,8 +4577,8 @@ export function Dashboard({
           >
             <n.icon size={20} />
             <span>{n.short}</span>
-            {n.name === "Chores" && pending.length > 0 && (
-              <span className="apk-dock-badge">{pending.length}</span>
+            {n.name === "Chores" && visiblePendingCount > 0 && (
+              <span className="apk-dock-badge">{visiblePendingCount}</span>
             )}
             {n.name === "My Buddy" && activeBuddyHasAlert && (
               <span className="apk-dock-badge">★</span>

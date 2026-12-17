@@ -60,6 +60,18 @@ export function mapStripeStatus(stripeStatus: string | null | undefined): Subscr
   }
 }
 
+export function isParentRole(role: string | null | undefined): boolean {
+  return role === "primary_parent" || role === "co_parent";
+}
+
+export function verifyGooglePlayAccountOwnership(
+  expectedHouseholdId: string | null | undefined,
+  obfuscatedExternalAccountId: string | null | undefined,
+): boolean {
+  if (!expectedHouseholdId || !obfuscatedExternalAccountId) return true;
+  return expectedHouseholdId.trim() === obfuscatedExternalAccountId.trim();
+}
+
 export function mapGooglePlayState(
   state: string | null | undefined,
   expiryTimeIso: string | null | undefined,
@@ -79,6 +91,8 @@ export function mapGooglePlayState(
     case "SUBSCRIPTION_STATE_ON_HOLD":
     case "SUBSCRIPTION_STATE_PAUSED":
       return { status: "past_due", cancelAtPeriodEnd: false };
+    case "SUBSCRIPTION_STATE_PENDING":
+      return { status: "expired", cancelAtPeriodEnd: false };
     default:
       return { status: "expired", cancelAtPeriodEnd: true };
   }
@@ -152,7 +166,7 @@ async function requireParentHousehold(userId: string): Promise<{
   if (roleError || !roleRow) {
     throw new Error("We could not find your family household.");
   }
-  if (roleRow.role !== "parent") {
+  if (!isParentRole(roleRow.role)) {
     throw new Error("Only a parent account can manage the family subscription.");
   }
 
@@ -308,12 +322,21 @@ export async function createStripeCheckoutForUser(params: {
 
   const { data: subRow } = await supabaseAdmin
     .from("household_subscriptions")
-    .select("stripe_customer_id,stripe_subscription_id,is_founder_free,status")
+    .select("stripe_customer_id,stripe_subscription_id,is_founder_free,status,provider")
     .eq("household_id", householdId)
     .maybeSingle();
 
   if (subRow?.is_founder_free) {
     throw new Error("Your household already has complimentary Founder Free Access.");
+  }
+
+  if (
+    subRow?.provider === "google_play" &&
+    (subRow.status === "active" || subRow.status === "past_due")
+  ) {
+    throw new Error(
+      "Your family is already subscribed through Google Play. Manage or cancel that plan in the Google Play Store first to avoid being billed twice.",
+    );
   }
 
   // If the household already has an active Stripe subscription, upgrade/switch its price in place
@@ -717,6 +740,18 @@ async function fetchAndSyncGooglePlayToken(params: {
   const parsedPlan = parsePlayBasePlanId(basePlanId);
   const expiryTime = line?.expiryTime ?? null;
 
+  // Guard against applying another household's Play purchase token to this household
+  if (
+    !verifyGooglePlayAccountOwnership(
+      params.householdId,
+      sub.externalAccountIdentifiers?.obfuscatedExternalAccountId,
+    )
+  ) {
+    throw new Error(
+      "This Google Play subscription is already linked to a different Chorepot household.",
+    );
+  }
+
   // Acknowledge immediately if needed (Google Play auto-refunds unacknowledged purchases after 3 days!)
   if (
     sub.acknowledgementState !== "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" &&
@@ -724,7 +759,7 @@ async function fetchAndSyncGooglePlayToken(params: {
       sub.subscriptionState === "SUBSCRIPTION_STATE_IN_GRACE_PERIOD")
   ) {
     const ackUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(ANDROID_PACKAGE_NAME)}/purchases/subscriptions/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(params.purchaseToken)}:acknowledge`;
-    await fetch(ackUrl, {
+    const ackRes = await fetch(ackUrl, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -732,6 +767,13 @@ async function fetchAndSyncGooglePlayToken(params: {
       },
       body: JSON.stringify({}),
     });
+    if (!ackRes.ok) {
+      const ackErrText = await ackRes.text().catch(() => "");
+      console.error("Google Play acknowledge failed", ackRes.status, ackErrText);
+      throw new Error(
+        `Google Play purchase acknowledgement failed (${ackRes.status}). Please tap Restore purchases to retry.`,
+      );
+    }
   }
 
   let householdId =
@@ -789,7 +831,10 @@ export async function handleGooglePlayRtdnWebhook(
   providedToken: string | null,
 ): Promise<{ ok: boolean; status: number; message: string }> {
   const expectedToken = process.env["GOOGLE_PLAY_RTDN_TOKEN"]?.trim();
-  if (expectedToken && providedToken !== expectedToken) {
+  if (!expectedToken) {
+    return { ok: false, status: 500, message: "GOOGLE_PLAY_RTDN_TOKEN is not configured." };
+  }
+  if (!providedToken || !timingSafeEqualHex(providedToken.trim(), expectedToken)) {
     return { ok: false, status: 401, message: "Invalid RTDN token." };
   }
 

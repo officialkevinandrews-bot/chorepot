@@ -2053,18 +2053,29 @@ progress::-webkit-progress-value {
   }
   .app-shell.is-apk .apk-bottom-dock {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
     z-index: 50;
     background: oklch(1 0 0 / 95%);
     backdrop-filter: blur(12px);
     border: 1px solid var(--border);
     border-radius: 22px;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     box-shadow: 0 14px 36px oklch(0.25 0.05 45 / 16%);
+  }
+  .app-shell.is-apk .apk-dock-btn {
+    min-width: 0;
+    padding: 4px 2px;
+  }
+  .app-shell.is-apk .apk-dock-btn span {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
   .dashboard {
     padding: 26px 22px;
@@ -5799,5 +5810,191 @@ progress::-webkit-progress-value {
   .buddy-rgb-sliders {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+}
+
+/* ============================================================================
+   Pre-Launch Polish: Topbar Settings, Illustrated Parent Avatars, Weekly Recap,
+   Onboarding Trial Pill, Zero-CLS Screenshots & Desktop Download Alignment
+   ============================================================================ */
+
+.top-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.top-avatar-btn:hover {
+  transform: scale(1.06);
+}
+.topbar-settings-button {
+  color: var(--muted-foreground);
+}
+.topbar-settings-button:hover {
+  color: var(--foreground);
+}
+
+.cp-avatar-badge.is-parent-portrait {
+  background: linear-gradient(145deg, #fff5eb 0%, #ffe6cf 100%);
+  border: 1.5px solid oklch(0.84 0.08 50);
+  overflow: hidden;
+  padding: 0;
+}
+.cp-parent-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  display: block;
+}
+
+.cp-parent-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+@media (max-width: 520px) {
+  .cp-parent-avatar-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.cp-parent-avatar-btn {
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  border: 2px solid var(--border);
+  background: linear-gradient(145deg, #fff8f1 0%, #ffebd6 100%);
+  overflow: hidden;
+  padding: 2px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cp-parent-avatar-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+.cp-parent-avatar-btn.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px oklch(0.7 0.18 44 / 24%);
+}
+
+.weekly-recap-card {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(155deg, #ffffff 0%, #fff8f1 100%);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 10px 28px oklch(0.25 0.04 45 / 6%);
+}
+.weekly-recap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.weekly-recap-head h2 {
+  margin: 2px 0 2px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.weekly-recap-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.weekly-recap-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.weekly-recap-stat strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.weekly-recap-stat span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.weekly-recap-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.weekly-recap-icon.mint {
+  background: #dcfce7;
+  color: #15803d;
+}
+.weekly-recap-icon.amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+.weekly-recap-icon.peach {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.weekly-recap-icon.lavender {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+.weekly-recap-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.wizard-trial-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.smart-plan-panel {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: oklch(0.985 0.008 60);
+  padding: 14px;
+}
+
+.shot-frame img {
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  width: 100%;
+  height: auto;
+}
+@media (min-width: 720px) {
+  .android-download-card .share-buttons {
+    justify-content: flex-start;
   }
 }

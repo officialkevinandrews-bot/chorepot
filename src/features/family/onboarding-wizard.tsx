@@ -16,6 +16,7 @@ import {
   Lock,
   Smartphone,
   Tablet,
+  Wand2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -23,14 +24,29 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { executeFamilyAction, fetchAuthenticatedFamily } from "./family-client";
-import { DEFAULT_CHILD_AVATAR_KEY, avatarValueForKey } from "./avatars";
-import { AvatarBadge, ChildAvatarPicker } from "./avatar-ui";
+import {
+  DEFAULT_CHILD_AVATAR_KEY,
+  DEFAULT_PARENT_AVATAR_KEY,
+  avatarValueForKey,
+  parentAvatarValueForKey,
+} from "./avatars";
+import { AvatarBadge, ChildAvatarPicker, ParentAvatarPicker } from "./avatar-ui";
 import { AndroidDownloadCard } from "./android-download-card";
 import { ChoreIcon } from "./chore-icon";
+import {
+  AGE_TIERS,
+  buildChorePlan,
+  chorePlanPayloads,
+  priceChorePlan,
+  type AgeTier,
+  type PetKind,
+  type WashingUp,
+} from "./chore-plan";
 import {
   CHILD_THEMES,
   CHORE_CATEGORIES,
   STARTER_CHORES,
+  TRIAL_DAYS,
   choreEmojiValueForKey,
   days,
   fullDays,
@@ -43,7 +59,16 @@ import {
   type PendingInvite,
 } from "./model";
 
-const parentAvatars = ["👩🏻", "👨🏻", "👩🏽", "👨🏽", "👩🏾", "👨🏾", "🌱", "🦊"];
+const STARTER_BUDDY_CYCLE = [
+  DEFAULT_CHILD_AVATAR_KEY,
+  "freddie-fox",
+  "barry-blue-shark",
+  "penny-panda",
+  "una-unicorn",
+  "drusilla-dragon",
+  "oakley-owl",
+  "happy-kitten",
+];
 
 type StarterSelection = {
   selected: boolean;
@@ -70,7 +95,8 @@ export function OnboardingWizard({
     family?.members.find((m) => m.id === family.userId)?.name ?? "",
   );
   const [parentAvatar, setParentAvatar] = useState(
-    family?.members.find((m) => m.id === family.userId)?.avatar ?? "👩🏻",
+    family?.members.find((m) => m.id === family.userId)?.avatar ??
+      parentAvatarValueForKey(DEFAULT_PARENT_AVATAR_KEY),
   );
   const [paydayFreq, setPaydayFreq] = useState<"weekly" | "monthly">(
     family?.config?.paydayFrequency ?? "weekly",
@@ -79,12 +105,18 @@ export function OnboardingWizard({
   const [parentPin, setParentPin] = useState(family?.config?.parentPin ?? "");
 
   // Step 2: Children
-  const [childrenList, setChildrenList] = useState<ManagedChild[]>(
-    family?.config?.managedChildren ?? [],
-  );
+  const initialManaged = family?.config?.managedChildren ?? [];
+  const [childrenList, setChildrenList] = useState<ManagedChild[]>(initialManaged);
   const [childName, setChildName] = useState("");
-  const [childAvatar, setChildAvatar] = useState(avatarValueForKey(DEFAULT_CHILD_AVATAR_KEY));
-  const [childTheme, setChildTheme] = useState<ChildThemeColor>("sunset");
+  const [childAvatar, setChildAvatar] = useState(
+    avatarValueForKey(
+      STARTER_BUDDY_CYCLE[initialManaged.length % STARTER_BUDDY_CYCLE.length] ??
+        DEFAULT_CHILD_AVATAR_KEY,
+    ),
+  );
+  const [childTheme, setChildTheme] = useState<ChildThemeColor>(
+    CHILD_THEMES[initialManaged.length % CHILD_THEMES.length]?.id ?? "sunset",
+  );
   const [childMode, setChildMode] = useState<"no_email" | "invite">("no_email");
   const [childEmail, setChildEmail] = useState("");
 
@@ -95,7 +127,13 @@ export function OnboardingWizard({
   const [coParentName, setCoParentName] = useState("");
   const [coParentEmail, setCoParentEmail] = useState("");
 
-  // Step 4: Starter Chores
+  // Step 4: Smart 30-second Chore Plan OR Manual Starter List
+  const [step4Mode, setStep4Mode] = useState<"smart" | "manual">("smart");
+  const [smartAgeTier, setSmartAgeTier] = useState<AgeTier>("8-11");
+  const [smartBudgetStr, setSmartBudgetStr] = useState("3.50");
+  const [smartHasGarden, setSmartHasGarden] = useState(true);
+  const [smartWashingUp, setSmartWashingUp] = useState<WashingUp>("dishwasher");
+  const [smartPets, setSmartPets] = useState<PetKind[]>([]);
   const [starterCategoryFilter, setStarterCategoryFilter] = useState<"all" | ChoreCategory>("all");
   const [starterMap, setStarterMap] = useState<Record<string, StarterSelection>>(() => {
     const init: Record<string, StarterSelection> = {};
@@ -170,10 +208,16 @@ export function OnboardingWizard({
         setActiveFamily(current);
       }
 
-      const updated = await executeFamilyAction(current, "update_profile", {
+      let updated = await executeFamilyAction(current, "update_profile", {
         name: parentName.trim() || "Parent",
         avatar: parentAvatar,
         celebrations: true,
+      });
+      // Immediately persist payday schedule & PIN so mobile app-switching never loses Step 1
+      updated = await executeFamilyAction(updated, "persist_onboarding_draft", {
+        paydayFrequency: paydayFreq,
+        paydayDay,
+        parentPin: parentPin.trim(),
       });
       setActiveFamily(updated);
       setStep(2);
@@ -212,22 +256,44 @@ export function OnboardingWizard({
         ...(inviteCode ? { inviteCode } : {}),
       };
 
-      setChildrenList((prev) => [...prev, newChild]);
+      const nextChildren = [...childrenList, newChild];
+      setChildrenList(nextChildren);
 
+      const nextInvites =
+        childMode === "invite" && inviteCode
+          ? [
+              ...pendingInvites,
+              {
+                id: crypto.randomUUID(),
+                name: trimmed,
+                ...(childEmail.trim() ? { email: childEmail.trim() } : {}),
+                role: "child" as const,
+                code: inviteCode,
+                createdAt: new Date().toISOString(),
+              },
+            ]
+          : pendingInvites;
       if (childMode === "invite" && inviteCode) {
-        setPendingInvites((prev) => [
-          ...prev,
-          {
-            id: crypto.randomUUID(),
-            name: trimmed,
-            ...(childEmail.trim() ? { email: childEmail.trim() } : {}),
-            role: "child",
-            code: inviteCode,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+        setPendingInvites(nextInvites);
       }
 
+      // Persist immediately so refreshing or switching apps on mobile keeps added children safe
+      if (activeFamily) {
+        const persisted = await executeFamilyAction(activeFamily, "persist_onboarding_draft", {
+          managedChildren: nextChildren,
+          pendingInvites: nextInvites,
+        });
+        setActiveFamily(persisted);
+      }
+
+      // Auto-cycle next Buddy avatar & colour theme so each sibling feels distinct right away
+      const nextIdx = nextChildren.length;
+      setChildAvatar(
+        avatarValueForKey(
+          STARTER_BUDDY_CYCLE[nextIdx % STARTER_BUDDY_CYCLE.length] ?? DEFAULT_CHILD_AVATAR_KEY,
+        ),
+      );
+      setChildTheme(CHILD_THEMES[nextIdx % CHILD_THEMES.length]?.id ?? "sunset");
       setChildName("");
       setChildEmail("");
       toast.success(`${trimmed} added to your family!`);
@@ -321,6 +387,49 @@ export function OnboardingWizard({
     }
   }
 
+  const smartBudgetPence = Math.max(50, Math.round((Number(smartBudgetStr) || 0) * 100));
+  const smartPlanRaw = buildChorePlan({
+    ageTier: smartAgeTier,
+    washingUp: smartWashingUp,
+    pets: smartPets,
+    hasOutdoorSpace: smartHasGarden,
+    weekdayPace: "balanced",
+    focus: "balanced",
+  });
+  const smartPriced = priceChorePlan({
+    childId: childrenList[0]?.id ?? "preview-child",
+    plan: smartPlanRaw,
+    weeklyBudgetPence: smartBudgetPence,
+    existingChores: [],
+  });
+
+  const existingRealChildrenCount = (activeFamily?.members ?? []).filter(
+    (m) => m.role === "child" && !m.isManaged,
+  ).length;
+  const totalOnboardingChildrenCount = Math.max(1, existingRealChildrenCount + childrenList.length);
+
+  const manualWeeklyTotalPence = Object.entries(starterMap)
+    .filter(([, v]) => v.selected)
+    .reduce((sum, [key, v]) => {
+      const tpl = STARTER_CHORES.find((t) => t.key === key);
+      const pence = Math.max(0, Math.round((Number(v.valueStr) || 0) * 100));
+      const daysPerWeek =
+        tpl?.rewardMode === "all_days"
+          ? 1
+          : tpl?.frequency === "daily"
+            ? 7
+            : tpl?.frequency === "once"
+              ? 1
+              : Math.max(1, tpl?.days.length ?? 1);
+      const targetCount = v.assignee === "all" ? totalOnboardingChildrenCount : 1;
+      return sum + pence * daysPerWeek * targetCount;
+    }, 0);
+
+  const finishWeeklyTotalPence =
+    step4Mode === "smart"
+      ? smartPriced.planWeeklyPence * totalOnboardingChildrenCount
+      : manualWeeklyTotalPence;
+
   async function finishOnboarding() {
     if (!activeFamily) return;
     setBusy(true);
@@ -334,25 +443,37 @@ export function OnboardingWizard({
       ];
 
       const starterChores: Array<Record<string, unknown>> = [];
-      for (const template of STARTER_CHORES) {
-        const sel = starterMap[template.key];
-        if (!sel?.selected) continue;
-        const pence = Math.max(0, Math.round((Number(sel.valueStr) || 0) * 100));
-        const targets = sel.assignee === "all" ? allChildrenIds : [sel.assignee];
-        for (const childId of targets) {
-          starterChores.push({
-            title: template.title,
-            description: template.description,
-            emoji: choreEmojiValueForKey(template.key),
-            value: pence,
-            frequency: template.frequency,
-            choreCategory: template.choreCategory,
-            rewardMode: template.rewardMode ?? "per_day",
-            day: template.day,
-            days: template.days,
-            requirePhoto: template.requirePhoto,
+      if (step4Mode === "smart") {
+        for (const childId of allChildrenIds) {
+          const perChildPriced = priceChorePlan({
             childId,
+            plan: smartPlanRaw,
+            weeklyBudgetPence: smartBudgetPence,
+            existingChores: [],
           });
+          starterChores.push(...chorePlanPayloads(childId, perChildPriced.chores));
+        }
+      } else {
+        for (const template of STARTER_CHORES) {
+          const sel = starterMap[template.key];
+          if (!sel?.selected) continue;
+          const pence = Math.max(0, Math.round((Number(sel.valueStr) || 0) * 100));
+          const targets = sel.assignee === "all" ? allChildrenIds : [sel.assignee];
+          for (const childId of targets) {
+            starterChores.push({
+              title: template.title,
+              description: template.description,
+              emoji: choreEmojiValueForKey(template.key),
+              value: pence,
+              frequency: template.frequency,
+              choreCategory: template.choreCategory,
+              rewardMode: template.rewardMode ?? "per_day",
+              day: template.day,
+              days: template.days,
+              requirePhoto: template.requirePhoto,
+              childId,
+            });
+          }
         }
       }
 
@@ -444,6 +565,11 @@ export function OnboardingWizard({
           )}
         </div>
 
+        <div className="wizard-trial-pill">
+          <Sparkles size={14} /> Your <strong>{TRIAL_DAYS}-day full-access free trial</strong> is
+          included — no card required upfront.
+        </div>
+
         <div className="wizard-progress">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className={`wizard-dot ${step >= n ? "active" : ""}`} />
@@ -479,19 +605,11 @@ export function OnboardingWizard({
             </div>
 
             <div>
-              <span className="field-label">Your avatar</span>
-              <div className="avatar-row">
-                {parentAvatars.map((av) => (
-                  <button
-                    key={av}
-                    type="button"
-                    className={`avatar-pick ${parentAvatar === av ? "active" : ""}`}
-                    onClick={() => setParentAvatar(av)}
-                  >
-                    {av}
-                  </button>
-                ))}
-              </div>
+              <span className="field-label">Your grown-up avatar</span>
+              <ParentAvatarPicker
+                value={parentAvatar}
+                onChange={(val) => setParentAvatar(val)}
+              />
             </div>
 
             <div className="form-pair">
@@ -831,6 +949,149 @@ export function OnboardingWizard({
 
             <AndroidDownloadCard variant="compact" />
 
+            <div className="mode-toggle-grid" role="tablist" aria-label="Chore setup mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={step4Mode === "smart"}
+                className={`mode-card ${step4Mode === "smart" ? "active" : ""}`}
+                onClick={() => setStep4Mode("smart")}
+              >
+                <Wand2 size={16} />
+                <div>
+                  <strong>30-second Smart Plan (Recommended)</strong>
+                  <span>Auto-picks age-right chores & splits pocket money to the penny</span>
+                </div>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={step4Mode === "manual"}
+                className={`mode-card ${step4Mode === "manual" ? "active" : ""}`}
+                onClick={() => setStep4Mode("manual")}
+              >
+                <Sparkles size={16} />
+                <div>
+                  <strong>Pick manually ({STARTER_CHORES.length} chores)</strong>
+                  <span>Choose individual chores and set each reward yourself</span>
+                </div>
+              </button>
+            </div>
+
+            {step4Mode === "smart" ? (
+              <div className="smart-plan-panel space-y-3">
+                <div className="form-pair">
+                  <div>
+                    <span className="field-label">Age group</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {AGE_TIERS.map((tier) => (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          className={`cat-filter-chip ${smartAgeTier === tier.id ? "active" : ""}`}
+                          onClick={() => {
+                            setSmartAgeTier(tier.id);
+                            setSmartBudgetStr(
+                              tier.id === "4-7" ? "2.00" : tier.id === "8-11" ? "3.50" : "6.00",
+                            );
+                          }}
+                        >
+                          {tier.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label>
+                    Weekly pocket money per child (£)
+                    <Input
+                      type="number"
+                      min="0.50"
+                      step="0.50"
+                      value={smartBudgetStr}
+                      onChange={(e) => setSmartBudgetStr(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    className={`cat-filter-chip ${smartHasGarden ? "active" : ""}`}
+                    onClick={() => setSmartHasGarden((v) => !v)}
+                  >
+                    🌿 Garden / outdoor space
+                  </button>
+                  <button
+                    type="button"
+                    className={`cat-filter-chip ${smartWashingUp === "dishwasher" ? "active" : ""}`}
+                    onClick={() =>
+                      setSmartWashingUp((v) => (v === "dishwasher" ? "sink" : "dishwasher"))
+                    }
+                  >
+                    🍽️ {smartWashingUp === "dishwasher" ? "Dishwasher" : "Wash up by hand"}
+                  </button>
+                  {(
+                    [
+                      { id: "dog", label: "🐶 Dog" },
+                      { id: "cat", label: "🐱 Cat" },
+                      { id: "small", label: "🐹 Small pet" },
+                    ] as const
+                  ).map((pet) => {
+                    const active = smartPets.includes(pet.id);
+                    return (
+                      <button
+                        key={pet.id}
+                        type="button"
+                        className={`cat-filter-chip ${active ? "active" : ""}`}
+                        onClick={() =>
+                          setSmartPets((prev) =>
+                            prev.includes(pet.id)
+                              ? prev.filter((p) => p !== pet.id)
+                              : [...prev, pet.id],
+                          )
+                        }
+                      >
+                        {pet.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <strong className="font-extrabold text-foreground">
+                      Suggested week ({smartPriced.chores.length} chores per child)
+                    </strong>
+                    <span className="font-bold text-primary">
+                      {money(smartPriced.planWeeklyPence)}/week per child
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {smartPriced.chores.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="flex items-center justify-between gap-2 text-xs text-foreground"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <ChoreIcon
+                            chore={{ key: ch.iconKey, title: ch.title }}
+                            className="h-6 w-6 shrink-0"
+                          />
+                          <span className="truncate font-semibold">{ch.title}</span>
+                          <span className="text-[11px] text-muted-foreground">
+                            ({ch.days.length === 7 ? "Daily" : `${ch.days.length}×/wk`})
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-bold text-primary">
+                          {money(ch.valuePence)}
+                          {ch.days.length > 1 ? "/day" : "/wk"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <span className="field-label m-0 flex items-center gap-1.5">
@@ -969,19 +1230,14 @@ export function OnboardingWizard({
                 ))}
               </div>
             </div>
+            )}
 
             <div className="flex justify-between gap-2 pt-2">
               <Button type="button" variant="ghost" onClick={() => setStep(3)}>
                 <ArrowLeft size={15} /> Back
               </Button>
               <Button type="button" disabled={busy} onClick={finishOnboarding}>
-                <Check size={15} /> Finish setup & open dashboard (
-                {money(
-                  Object.entries(starterMap)
-                    .filter(([, v]) => v.selected)
-                    .reduce((sum, [, v]) => sum + Math.round((Number(v.valueStr) || 0) * 100), 0),
-                )}
-                )
+                <Check size={15} /> Finish setup ({money(finishWeeklyTotalPence)}/wk)
               </Button>
             </div>
           </div>

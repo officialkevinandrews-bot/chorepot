@@ -47,7 +47,7 @@ function Auth() {
   return (
     <AuthScreen
       code={code}
-      defaultSignup={signup === "1" || signup === "true"}
+      defaultSignup={signup === "1" || signup === "true" || signup === "yes"}
       apkOauth={apk_oauth === "1" || apk_oauth === "true"}
       apkOauthError={apk_oauth_error}
     />

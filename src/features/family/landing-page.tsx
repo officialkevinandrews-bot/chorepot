@@ -267,7 +267,7 @@ function PricingCard() {
       </ul>
 
       <Button size="lg" asChild className="w-full">
-        <Link to="/auth" search={{ signup: "1" }}>
+        <Link to="/auth" search={{ signup: "yes" }}>
           Start {TRIAL_DAYS}-day free trial <ArrowRight size={16} />
         </Link>
       </Button>
@@ -319,7 +319,7 @@ export function LandingPage() {
             <Link to="/auth">Sign in</Link>
           </Button>
           <Button size="sm" asChild>
-            <Link to="/auth" search={{ signup: "1" }}>
+            <Link to="/auth" search={{ signup: "yes" }}>
               Get started free
             </Link>
           </Button>
@@ -342,7 +342,7 @@ export function LandingPage() {
 
             <div className="hero-ctas">
               <Button size="lg" asChild>
-                <Link to="/auth" search={{ signup: "1" }}>
+                <Link to="/auth" search={{ signup: "yes" }}>
                   Get started free <ArrowRight size={16} />
                 </Link>
               </Button>
@@ -414,7 +414,7 @@ export function LandingPage() {
 
           <div className="section-cta">
             <Button size="lg" asChild>
-              <Link to="/auth" search={{ signup: "1" }}>
+              <Link to="/auth" search={{ signup: "yes" }}>
                 Create your family account <ArrowRight size={16} />
               </Link>
             </Button>
@@ -646,7 +646,7 @@ export function LandingPage() {
             </div>
             <div className="flex flex-wrap gap-3">
               <Button size="lg" asChild>
-                <Link to="/auth" search={{ signup: "1" }}>
+                <Link to="/auth" search={{ signup: "yes" }}>
                   Get started free <ArrowRight size={16} />
                 </Link>
               </Button>
@@ -663,6 +663,8 @@ export function LandingPage() {
             </div>
             <div className="hero-join-row">
               <Input
+                id="footer-invite-code"
+                name="inviteCode"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                 placeholder="e.g. A1B2C3"

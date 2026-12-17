@@ -23,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -69,13 +70,14 @@ import androidx.core.content.FileProvider
 import app.chorepot.family.ui.theme.ChorepotTheme
 import java.io.File
 
-private val ChorepotEmerald = Color(0xFF27765B)
+private val ChorepotBrandAccent = Color(0xFFEA580C)
 private val ChorepotCream = Color(0xFFFAFCFB)
 private val ChorepotSlate = Color(0xFF52605B)
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var pendingRedirectUrl: String? = null
+    private var lastRequestedUrl: String = ChorepotUrls.START_URL
     private var playBillingManager: PlayBillingManager? = null
 
     private var hasLoadedOnce by mutableStateOf(false)
@@ -135,8 +137,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        pendingRedirectUrl = ChorepotUrls.buildWebReturnUrlFromOAuthUri(intent?.dataString)
+        // Always use dark system-bar icons on Chorepot's light #FAFCFB shell (even in Android 15/16 Dark Mode)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
+        pendingRedirectUrl = ChorepotUrls.resolveIncomingIntentUrl(intent?.dataString)
 
         setContent {
             ChorepotTheme(darkTheme = false, dynamicColor = false) {
@@ -153,15 +165,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val oauthReturnUrl = ChorepotUrls.buildWebReturnUrlFromOAuthUri(intent.dataString)
-        if (oauthReturnUrl != null) {
+        val deepLinkUrl = ChorepotUrls.resolveIncomingIntentUrl(intent.dataString)
+        if (deepLinkUrl != null) {
             hasLoadError = false
+            lastRequestedUrl = deepLinkUrl
             val view = webView
             if (view != null) {
                 view.onResume()
-                view.loadUrl(oauthReturnUrl)
+                view.loadUrl(deepLinkUrl)
             } else {
-                pendingRedirectUrl = oauthReturnUrl
+                pendingRedirectUrl = deepLinkUrl
             }
         }
     }
@@ -169,6 +182,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
+        playBillingManager?.refreshPurchasesQuietly()
     }
 
     override fun onPause() {
@@ -209,6 +223,7 @@ class MainActivity : ComponentActivity() {
                         webView = created
                         val startUrl = pendingRedirectUrl ?: ChorepotUrls.START_URL
                         pendingRedirectUrl = null
+                        lastRequestedUrl = startUrl
                         created.loadUrl(startUrl)
                     }
                 },
@@ -221,7 +236,7 @@ class MainActivity : ComponentActivity() {
                         .fillMaxWidth()
                         .height(3.dp)
                         .align(Alignment.TopCenter),
-                    color = ChorepotEmerald,
+                    color = ChorepotBrandAccent,
                     trackColor = ChorepotCream,
                 )
             }
@@ -235,7 +250,12 @@ class MainActivity : ComponentActivity() {
                     onRetry = {
                         hasLoadError = false
                         isPageLoading = true
-                        webView?.reload()
+                        val currentUrl = webView?.url
+                        if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
+                            webView?.loadUrl(lastRequestedUrl)
+                        } else {
+                            webView?.reload()
+                        }
                     },
                 )
             }
@@ -254,7 +274,8 @@ class MainActivity : ComponentActivity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                allowFileAccess = true
+                allowFileAccess = false
+                allowContentAccess = true
                 javaScriptCanOpenWindowsAutomatically = true
                 mediaPlaybackRequiresUserGesture = false
                 loadWithOverviewMode = true
@@ -287,6 +308,9 @@ class MainActivity : ComponentActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     isPageLoading = true
                     hasLoadError = false
+                    if (!url.isNullOrBlank() && url != "about:blank") {
+                        lastRequestedUrl = url
+                    }
                     canGoBack = view?.canGoBack() == true
                 }
 
@@ -295,6 +319,11 @@ class MainActivity : ComponentActivity() {
                     hasLoadedOnce = true
                     canGoBack = view?.canGoBack() == true
                     CookieManager.getInstance().flush()
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    canGoBack = view?.canGoBack() == true
                 }
 
                 override fun onReceivedError(
@@ -381,7 +410,7 @@ class MainActivity : ComponentActivity() {
     private fun openInCustomTab(uri: Uri) {
         try {
             val colors = CustomTabColorSchemeParams.Builder()
-                .setToolbarColor(0xFF27765B.toInt())
+                .setToolbarColor(0xFFEA580C.toInt())
                 .build()
             val customTabs = CustomTabsIntent.Builder()
                 .setDefaultColorSchemeParams(colors)
@@ -513,6 +542,26 @@ class MainActivity : ComponentActivity() {
                 basePlanId = basePlanId,
                 householdId = householdId,
                 existingPurchaseToken = existingPurchaseToken,
+                oldBasePlanId = "",
+            )
+        }
+
+        @JavascriptInterface
+        fun purchase(
+            callbackId: String,
+            productId: String,
+            basePlanId: String,
+            householdId: String,
+            existingPurchaseToken: String,
+            oldBasePlanId: String,
+        ) {
+            playBillingManager?.launchPurchase(
+                callbackId = callbackId,
+                productId = productId,
+                basePlanId = basePlanId,
+                householdId = householdId,
+                existingPurchaseToken = existingPurchaseToken,
+                oldBasePlanId = oldBasePlanId,
             )
         }
 
@@ -553,7 +602,7 @@ private fun LoadingSplashOverlay(progress: Int) {
                 text = "Chorepot",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = ChorepotEmerald,
+                color = ChorepotBrandAccent,
             )
             Text(
                 text = "Loading your family space…",
@@ -567,8 +616,8 @@ private fun LoadingSplashOverlay(progress: Int) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = ChorepotEmerald,
-                trackColor = Color(0xFFE1ECE7),
+                color = ChorepotBrandAccent,
+                trackColor = Color(0xFFFFEDD5),
             )
         }
     }
@@ -611,7 +660,7 @@ private fun OfflineRetryOverlay(onRetry: () -> Unit) {
             Button(
                 onClick = onRetry,
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ChorepotEmerald),
+                colors = ButtonDefaults.buttonColors(containerColor = ChorepotBrandAccent),
             ) {
                 Text(text = "Try again", fontWeight = FontWeight.Bold)
             }

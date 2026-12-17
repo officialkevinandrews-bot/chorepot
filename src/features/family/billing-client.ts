@@ -35,6 +35,7 @@ type NativeBillingBridge = {
     basePlanId: string,
     householdId: string,
     existingPurchaseToken: string,
+    oldBasePlanId?: string,
   ) => void;
   restore?: (callbackId: string) => void;
   openManageSubscriptions?: (productId: string) => void;
@@ -45,6 +46,8 @@ type BillingBridgePayload = {
   ok: boolean;
   error?: string;
   cancelled?: boolean;
+  pending?: boolean;
+  event?: string;
   plans?: PlayPlanOffer[];
   purchaseToken?: string;
   productId?: string;
@@ -61,6 +64,15 @@ const pendingCallbacks = new Map<
   string,
   { resolve: (payload: BillingBridgePayload) => void; timer: ReturnType<typeof setTimeout> }
 >();
+const purchaseRefreshListeners = new Set<() => void>();
+
+export function subscribePlayPurchaseRefresh(listener: () => void): () => void {
+  ensureNativeCallbackReceiver();
+  purchaseRefreshListeners.add(listener);
+  return () => {
+    purchaseRefreshListeners.delete(listener);
+  };
+}
 
 let callbackSeq = 0;
 
@@ -74,6 +86,10 @@ function ensureNativeCallbackReceiver() {
       try {
         const payload: BillingBridgePayload =
           typeof raw === "string" ? (JSON.parse(raw) as BillingBridgePayload) : raw;
+        if (payload.event === "purchases_updated") {
+          for (const listener of purchaseRefreshListeners) listener();
+          return;
+        }
         const entry = pendingCallbacks.get(payload.callbackId);
         if (!entry) return;
         clearTimeout(entry.timer);
@@ -248,7 +264,8 @@ export async function startPlaySubscription(params: {
   childCount: number;
   period: SubscriptionPeriod;
   existingPurchaseToken?: string | null;
-}): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> {
+  oldBasePlanId?: string | null;
+}): Promise<{ ok: boolean; cancelled?: boolean; pending?: boolean; error?: string }> {
   const basePlanId = playBasePlanIdFor(params.childCount, params.period);
   const res = await callNativeBridge((bridge, cb) =>
     bridge.purchase?.(
@@ -257,9 +274,19 @@ export async function startPlaySubscription(params: {
       basePlanId,
       params.householdId,
       params.existingPurchaseToken ?? "",
+      params.oldBasePlanId ?? "",
     ),
   );
   if (res.cancelled) return { ok: false, cancelled: true };
+  if (res.pending) {
+    return {
+      ok: false,
+      pending: true,
+      error:
+        res.error ??
+        "Your Google Play purchase is pending approval. Your subscription will activate automatically once completed.",
+    };
+  }
   if (!res.ok || !res.purchaseToken) {
     return { ok: false, error: res.error ?? "Google Play purchase could not be completed." };
   }

@@ -117,6 +117,48 @@ describe("subscription entitlement resolution", () => {
     expect(ent.mode).toBe("active");
     expect(ent.hasFullAccess).toBe(true);
     expect(ent.needsSeatUpgrade).toBe(true);
+    expect(ent.canDowngradeSeats).toBe(false);
     expect(ent.requiredTier).toBe(3);
+  });
+
+  it("tracks past_due grace period, seat downgrades, and lapsed paid vs expired trial copy flags", () => {
+    const pastDue = resolveSubscriptionEntitlement(
+      {
+        ...baseSub,
+        status: "past_due",
+        provider: "stripe",
+        billingPeriod: "monthly",
+        licensedChildren: 4,
+        currentPeriodEnd: "2027-01-15T00:00:00.000Z",
+      },
+      2,
+      Date.parse("2026-12-15T00:00:00.000Z"),
+    );
+    expect(pastDue.mode).toBe("active");
+    expect(pastDue.isPastDue).toBe(true);
+    expect(pastDue.canDowngradeSeats).toBe(true);
+
+    const lapsedPaid = resolveSubscriptionEntitlement(
+      {
+        ...baseSub,
+        status: "canceled",
+        provider: "stripe",
+        billingPeriod: "monthly",
+        licensedChildren: 2,
+        currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+      },
+      2,
+      Date.parse("2026-12-15T00:00:00.000Z"),
+    );
+    expect(lapsedPaid.mode).toBe("expired");
+    expect(lapsedPaid.hadPaidSubscription).toBe(true);
+
+    const expiredTrial = resolveSubscriptionEntitlement(
+      baseSub,
+      2,
+      Date.parse("2026-12-20T00:00:00.000Z"),
+    );
+    expect(expiredTrial.mode).toBe("expired");
+    expect(expiredTrial.hadPaidSubscription).toBe(false);
   });
 });

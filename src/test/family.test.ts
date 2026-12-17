@@ -3,6 +3,16 @@ import fs from "node:fs";
 import { applySampleAction, sampleFamily } from "./sample-family";
 import path from "node:path";
 import {
+  PARENT_AVATARS,
+  parentAvatarImageUrl,
+  parentAvatarValueForKey,
+  resolveBuddyAvatarForChild,
+  resolveParentAvatarDef,
+} from "../features/family/avatars";
+import { createDefaultBuddyState } from "../features/family/buddy";
+import { migrateManagedChildConfig } from "../features/family/family-client";
+import { computeWeeklyRecapStats } from "../features/family/weekly-recap-card";
+import {
   activeChores,
   clearChoreList,
   clearedChorePayoutPence,
@@ -714,33 +724,136 @@ describe("4-star priority system & exact-1p weekly budget splitter", () => {
 });
 
 describe("Custom chore icons", () => {
-  it("provides 80 sliced PNG assets matching every built-in starter chore", () => {
+  it("provides 80 compressed WebP assets matching every built-in starter chore", () => {
     expect(STARTER_CHORES).toHaveLength(80);
     expect(CHORE_ICON_KEYS).toHaveLength(80);
     const iconsDir = path.resolve(process.cwd(), "public/chore-icons");
 
     for (const tpl of STARTER_CHORES) {
       expect(resolveChoreIconKey(tpl)).toBe(tpl.key);
-      expect(resolveChoreIconSrc(tpl)).toBe(`/chore-icons/${tpl.key}.png`);
-      expect(fs.existsSync(path.join(iconsDir, `${tpl.key}.png`))).toBe(true);
+      expect(resolveChoreIconSrc(tpl)).toBe(`/chore-icons/${tpl.key}.webp`);
+      expect(fs.existsSync(path.join(iconsDir, `${tpl.key}.webp`))).toBe(true);
     }
   });
 
-  it("maps sample chores, icon:<key> selections, and fallback emojis cleanly", () => {
+  it("maps sample chores, icon:<key> selections, legacy .png paths, and fallback emojis cleanly", () => {
     for (const chore of sampleFamily.state.chores) {
-      expect(resolveChoreIconSrc(chore)).toMatch(/^\/chore-icons\/[a-z0-9-]+\.png$/);
+      expect(resolveChoreIconSrc(chore)).toMatch(/^\/chore-icons\/[a-z0-9-]+\.webp$/);
     }
 
     const custom = {
       title: "Bake cookies for Nana",
       emoji: choreEmojiValueForKey("bake-with-parent"),
     };
-    expect(resolveChoreIconSrc(custom)).toBe("/chore-icons/bake-with-parent.png");
+    expect(resolveChoreIconSrc(custom)).toBe("/chore-icons/bake-with-parent.webp");
     expect(resolveChoreFallbackEmoji(custom)).toBe("🧁");
+
+    // Backwards compatibility with chores saved before PNG -> WebP optimization
+    expect(
+      resolveChoreIconSrc({ title: "Old saved chore", emoji: "/chore-icons/bake-with-parent.png" }),
+    ).toBe("/chore-icons/bake-with-parent.webp");
 
     const unknownEmoji = { title: "Practice violin", emoji: "🎻" };
     expect(resolveChoreIconSrc(unknownEmoji)).toBeUndefined();
     expect(resolveChoreFallbackEmoji(unknownEmoji)).toBe("🎻");
+  });
+});
+
+describe("Illustrated parent avatars, managed-child graduation & weekly recap", () => {
+  it("provides all 12 illustrated parent avatars as WebP assets", () => {
+    expect(PARENT_AVATARS).toHaveLength(12);
+    const dir = path.resolve(process.cwd(), "public/avatars/parents");
+    for (const p of PARENT_AVATARS) {
+      const value = parentAvatarValueForKey(p.key);
+      expect(resolveParentAvatarDef(value)?.key).toBe(p.key);
+      expect(parentAvatarImageUrl(p.key)).toBe(`/avatars/parents/${p.key}.webp`);
+      expect(fs.existsSync(path.join(dir, `${p.key}.webp`))).toBe(true);
+    }
+  });
+
+  it("preserves Buddy progress, wearables, avatars, budgets, and events on managed-child graduation", () => {
+    const oldId = "child-managed-1";
+    const realId = "auth-child-real-1";
+    const buddy = {
+      ...createDefaultBuddyState(resolveBuddyAvatarForChild("avatar:barry-blue-shark")),
+      nickname: "Captain Fin",
+      stars: 145,
+      streakDays: 9,
+      equippedWearables: { hat: "wearable-crown", glasses: "wearable-star-shades" },
+    };
+
+    const migrated = migrateManagedChildConfig(
+      {
+        paydayFrequency: "weekly",
+        paydayDay: 4,
+        childThemes: { [oldId]: "ocean" },
+        childAvatars: { [oldId]: { avatar: "avatar:barry-blue-shark", updatedAt: "2026-12-10T00:00:00Z" } },
+        childBuddies: { [oldId]: buddy },
+        weeklyBudgets: { [oldId]: 500 },
+        weeklyBonusWeeks: {
+          [oldId]: { weekKey: "2026-W51", baseBudget: 500, bonusAmount: 100 },
+        },
+        buddyEvents: [
+          {
+            id: "ev-1",
+            kind: "chore_approved",
+            childId: oldId,
+            choreId: "c1",
+            choreTitle: "Make bed",
+            category: "self_care",
+            priority: 1,
+            stars: 10,
+            weekKey: "2026-W51",
+            createdAt: "2026-12-15T10:00:00Z",
+          },
+          {
+            id: "ev-2",
+            kind: "cheer",
+            cheer: {
+              id: "ch-1",
+              fromMemberId: "sibling-2",
+              fromName: "Mia",
+              fromAvatar: "avatar:bella-bunny",
+              toChildId: oldId,
+              kind: "sibling_high_five",
+              message: "Go bro!",
+              stars: 5,
+              createdAt: "2026-12-15T11:00:00Z",
+            },
+            createdAt: "2026-12-15T11:00:00Z",
+          },
+        ],
+      },
+      new Map([[oldId, realId]]),
+      [
+        {
+          id: oldId,
+          name: "Leo",
+          avatar: "avatar:barry-blue-shark",
+          role: "child",
+          themeColor: "ocean",
+          isManaged: true,
+        },
+      ],
+      "2026-12-17T12:00:00Z",
+    );
+
+    expect(migrated.childBuddies[realId]?.nickname).toBe("Captain Fin");
+    expect(migrated.childBuddies[realId]?.stars).toBe(145);
+    expect(migrated.childBuddies[realId]?.equippedWearables?.hat).toBe("wearable-crown");
+    expect(migrated.childBuddies[oldId]).toBeUndefined();
+    expect(migrated.childAvatars[realId]?.avatar).toBe("avatar:barry-blue-shark");
+    expect(migrated.childThemes[realId]).toBe("ocean");
+    expect(migrated.weeklyBudgets[realId]).toBe(500);
+    expect(migrated.weeklyBonusWeeks[realId]?.bonusAmount).toBe(100);
+    expect(migrated.buddyEvents[0]?.kind === "chore_approved" && migrated.buddyEvents[0].childId).toBe(realId);
+    expect(migrated.buddyEvents[1]?.kind === "cheer" && migrated.buddyEvents[1].cheer.toChildId).toBe(realId);
+  });
+
+  it("computes accurate weekly family recap statistics", () => {
+    const stats = computeWeeklyRecapStats(sampleFamily);
+    expect(stats.approvedChoresThisWeek).toBeGreaterThanOrEqual(0);
+    expect(stats.activeGoalsCount).toBe(sampleFamily.state.goals.length);
   });
 });
 

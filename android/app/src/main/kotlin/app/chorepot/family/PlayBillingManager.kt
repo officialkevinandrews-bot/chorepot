@@ -35,6 +35,30 @@ object PlayBillingCatalog {
 
     fun isValidBasePlanId(basePlanId: String): Boolean = basePlanId in ALL_BASE_PLAN_IDS
 
+    private val basePlanRegex = Regex("^child-(1|2|3|4|5plus)-(monthly|yearly)$")
+
+    fun parseTierAndPeriod(basePlanId: String?): Pair<Int, String>? {
+        if (basePlanId.isNullOrBlank()) return null
+        val match = basePlanRegex.matchEntire(basePlanId.trim()) ?: return null
+        val tier = if (match.groupValues[1] == "5plus") 5 else match.groupValues[1].toInt()
+        val period = match.groupValues[2]
+        return tier to period
+    }
+
+    /**
+     * Picks the Google Play Billing v7 ReplacementMode guaranteed not to throw DEVELOPER_ERROR:
+     * - CHARGE_PRORATED_PRICE is only valid for same-billing-period upgrades.
+     * - WITH_TIME_PRORATION supports upgrades, downgrades, AND Monthly <-> Yearly switches cleanly.
+     */
+    fun replacementModeFor(oldBasePlanId: String?, newBasePlanId: String?): Int {
+        val oldPlan = parseTierAndPeriod(oldBasePlanId)
+        val newPlan = parseTierAndPeriod(newBasePlanId)
+        if (oldPlan != null && newPlan != null && oldPlan.second == newPlan.second && newPlan.first > oldPlan.first) {
+            return BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_PRORATED_PRICE
+        }
+        return BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION
+    }
+
     fun buildManageSubscriptionsUri(productId: String = SUBSCRIPTION_PRODUCT_ID): String =
         "https://play.google.com/store/account/subscriptions?sku=$productId&package=app.chorepot.family"
 }
@@ -144,6 +168,7 @@ class PlayBillingManager(
         basePlanId: String,
         householdId: String,
         existingPurchaseToken: String,
+        oldBasePlanId: String = "",
     ) {
         val resolvedProductId = productId.ifBlank { PlayBillingCatalog.SUBSCRIPTION_PRODUCT_ID }
         ensureConnected(
@@ -174,11 +199,10 @@ class PlayBillingManager(
                         }
 
                         if (existingPurchaseToken.isNotBlank()) {
+                            val mode = PlayBillingCatalog.replacementModeFor(oldBasePlanId, basePlanId)
                             val updateParams = BillingFlowParams.SubscriptionUpdateParams.newBuilder()
                                 .setOldPurchaseToken(existingPurchaseToken)
-                                .setSubscriptionReplacementMode(
-                                    BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_PRORATED_PRICE,
-                                )
+                                .setSubscriptionReplacementMode(mode)
                                 .build()
                             flowBuilder.setSubscriptionUpdateParams(updateParams)
                         }
@@ -293,33 +317,80 @@ class PlayBillingManager(
         }
     }
 
+    fun refreshPurchasesQuietly() {
+        val current = billingClient
+        if (current == null || !current.isReady) return
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.SUBS)
+            .build()
+        current.queryPurchasesAsync(params) { result, purchases ->
+            if (result.responseCode == BillingClient.BillingResponseCode.OK &&
+                purchases.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isAcknowledged }
+            ) {
+                sendEvent(
+                    JSONObject()
+                        .put("callbackId", "")
+                        .put("event", "purchases_updated")
+                        .put("ok", true),
+                )
+            }
+        }
+    }
+
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
-        val callbackId = activePurchaseCallbackId ?: return
+        val callbackId = activePurchaseCallbackId
         val basePlanId = activePurchaseBasePlanId.orEmpty()
         activePurchaseCallbackId = null
         activePurchaseBasePlanId = null
 
+        if (callbackId == null) {
+            if (result.responseCode == BillingClient.BillingResponseCode.OK &&
+                purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
+            ) {
+                sendEvent(
+                    JSONObject()
+                        .put("callbackId", "")
+                        .put("event", "purchases_updated")
+                        .put("ok", true),
+                )
+            }
+            return
+        }
+
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
-                val purchase = purchases?.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-                    ?: purchases?.firstOrNull()
-                if (purchase == null) {
+                val purchased = purchases?.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                if (purchased != null) {
+                    sendEvent(
+                        JSONObject()
+                            .put("callbackId", callbackId)
+                            .put("ok", true)
+                            .put("purchaseToken", purchased.purchaseToken)
+                            .put("productId", purchased.products.firstOrNull().orEmpty())
+                            .put("basePlanId", basePlanId)
+                            .put("orderId", purchased.orderId.orEmpty()),
+                    )
+                    return
+                }
+                val pendingPurchase = purchases?.firstOrNull { it.purchaseState == Purchase.PurchaseState.PENDING }
+                if (pendingPurchase != null) {
                     sendEvent(
                         JSONObject()
                             .put("callbackId", callbackId)
                             .put("ok", false)
-                            .put("error", "No purchase token was returned by Google Play."),
+                            .put("pending", true)
+                            .put(
+                                "error",
+                                "Your Google Play purchase is pending approval (e.g. Ask to Buy). Your plan will activate automatically once approved.",
+                            ),
                     )
                     return
                 }
                 sendEvent(
                     JSONObject()
                         .put("callbackId", callbackId)
-                        .put("ok", true)
-                        .put("purchaseToken", purchase.purchaseToken)
-                        .put("productId", purchase.products.firstOrNull().orEmpty())
-                        .put("basePlanId", basePlanId)
-                        .put("orderId", purchase.orderId.orEmpty()),
+                        .put("ok", false)
+                        .put("error", "No completed purchase was returned by Google Play."),
                 )
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {

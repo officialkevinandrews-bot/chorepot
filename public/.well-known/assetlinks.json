@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.chorepot.family",
+      "sha256_cert_fingerprints": [
+        "BE:43:0A:50:AC:D5:0E:ED:2D:E6:52:DF:04:1D:22:E8:86:BE:C7:F0:39:D8:26:C7:0F:66:BD:72:63:E6:0A:AA"
+      ]
+    }
+  }
+]

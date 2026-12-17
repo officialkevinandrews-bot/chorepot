@@ -77,4 +77,22 @@ class ChorepotUrlsTest {
 
         assertNull(ChorepotUrls.buildWebReturnUrlFromOAuthUri("https://example.com/other"))
     }
+
+    @Test
+    fun resolvesAppLinksAndOAuthDeepLinksSafely() {
+        assertEquals(
+            "https://chorepot.co.uk/auth?code=FAM246",
+            ChorepotUrls.resolveIncomingIntentUrl("https://chorepot.co.uk/auth?code=FAM246"),
+        )
+        assertEquals(
+            "https://www.chorepot.co.uk/auth?code=998877",
+            ChorepotUrls.resolveIncomingIntentUrl("https://www.chorepot.co.uk/auth?code=998877"),
+        )
+        assertEquals(
+            "https://chorepot.co.uk/dashboard",
+            ChorepotUrls.resolveIncomingIntentUrl("https://chorepot.co.uk/dashboard"),
+        )
+        assertNull(ChorepotUrls.resolveIncomingIntentUrl("https://chorepot.co.uk/downloads/chorepot.apk"))
+        assertNull(ChorepotUrls.resolveIncomingIntentUrl("https://evil.example.com/auth?code=FAM246"))
+    }
 }

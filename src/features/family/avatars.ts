@@ -631,6 +631,57 @@ const LEGACY_EMOJI_TO_BUDDY: Record<string, string> = {
 };
 
 /** Always returns one of the 50 buddies so even legacy-emoji children have a full-body Buddy Den character. */
+export type ParentAvatarDef = {
+  key: string;
+  label: string;
+  fallbackEmoji: string;
+};
+
+export const PARENT_AVATARS: ParentAvatarDef[] = [
+  { key: "parent-claire", label: "Warm Knit Mum", fallbackEmoji: "👩🏻" },
+  { key: "parent-maya", label: "Sunny Curls Mum", fallbackEmoji: "👩🏾" },
+  { key: "parent-priya", label: "Coral Cardigan Mum", fallbackEmoji: "👩🏽" },
+  { key: "parent-mei", label: "Sky Sweater Mum", fallbackEmoji: "👩🏻" },
+  { key: "parent-hannah", label: "Lavender Hoodie Mum", fallbackEmoji: "👩🏻‍🦰" },
+  { key: "parent-gran", label: "Kind Gran / Nan", fallbackEmoji: "👵🏻" },
+  { key: "parent-tom", label: "Terracotta Knit Dad", fallbackEmoji: "👨🏻" },
+  { key: "parent-marcus", label: "Emerald Polo Dad", fallbackEmoji: "👨🏾" },
+  { key: "parent-raj", label: "Glasses & Beard Dad", fallbackEmoji: "👨🏽" },
+  { key: "parent-kenji", label: "Golden Hoodie Dad", fallbackEmoji: "👨🏻" },
+  { key: "parent-owen", label: "Forest Flannel Dad", fallbackEmoji: "👨🏻‍🦰" },
+  { key: "parent-grandad", label: "Kind Grandad", fallbackEmoji: "👴🏻" },
+];
+
+export const DEFAULT_PARENT_AVATAR_KEY = "parent-claire";
+
+export function parentAvatarValueForKey(key: string): string {
+  return `parent:${key}`;
+}
+
+export function parentAvatarImageUrl(key: string): string {
+  return `/avatars/parents/${key}.webp`;
+}
+
+export function extractParentAvatarKey(avatar?: string | null): string | null {
+  if (!avatar) return null;
+  const trimmed = avatar.trim();
+  if (trimmed.startsWith("parent:")) {
+    const key = trimmed.slice("parent:".length).trim().toLowerCase();
+    return PARENT_AVATARS.some((a) => a.key === key) ? key : null;
+  }
+  if (trimmed.startsWith("/avatars/parents/") && trimmed.endsWith(".webp")) {
+    const key = trimmed.slice("/avatars/parents/".length, -".webp".length).toLowerCase();
+    return PARENT_AVATARS.some((a) => a.key === key) ? key : null;
+  }
+  return null;
+}
+
+export function resolveParentAvatarDef(avatar?: string | null): ParentAvatarDef | null {
+  const key = extractParentAvatarKey(avatar);
+  if (!key) return null;
+  return PARENT_AVATARS.find((a) => a.key === key) ?? null;
+}
+
 export function resolveBuddyAvatarForChild(
   avatar?: string | null,
   childId?: string,
