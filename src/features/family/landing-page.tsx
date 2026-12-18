@@ -50,8 +50,10 @@ import parentShot from "@/assets/app-parent.webp.asset.json";
 import buddyShot from "@/assets/app-buddy.webp.asset.json";
 import childShot from "@/assets/app-child.webp.asset.json";
 import moneyShot from "@/assets/app-money.webp.asset.json";
-import walkthroughPoster from "@/assets/walkthrough-poster-v3.webp.asset.json";
-import walkthroughVideo from "@/assets/chorepot-walkthrough-v3.mp4.asset.json";
+
+const WALKTHROUGH_YOUTUBE_ID = "n2Ls2aiprmE";
+const WALKTHROUGH_POSTER_URL = "/walkthrough-poster-v4.webp";
+const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@chorepotuk";
 
 const MAX_PRICED_CHILDREN = 8;
 
@@ -138,24 +140,23 @@ function WalkthroughVideo() {
   return (
     <div className="hero-video">
       {playing ? (
-        <video
-          src={walkthroughVideo.url}
-          poster={walkthroughPoster.url}
-          controls
-          autoPlay
-          playsInline
-          aria-label="Chorepot feature walkthrough video"
+        <iframe
+          src={`https://www.youtube.com/embed/${WALKTHROUGH_YOUTUBE_ID}?autoplay=1&rel=0&playsinline=1&cc_lang_pref=en-GB`}
+          title="Chorepot UK App Tour — Kids Chores, Pocket Money & 50 Collectible Buddies"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
         />
       ) : (
         <button
           type="button"
           className="hero-video-poster"
           onClick={() => setPlaying(true)}
-          aria-label="Play the Chorepot walkthrough video (2 and a half minutes)"
+          aria-label="Play the Chorepot walkthrough video on YouTube (2 minutes 49 seconds)"
         >
           <img
-            src={walkthroughPoster.url}
-            alt="A child’s Buddy character in the Chorepot app"
+            src={WALKTHROUGH_POSTER_URL}
+            alt="Chorepot UK App Tour — Chores without the nagging, featuring a child’s Buddy Den"
             width={1600}
             height={900}
             fetchPriority="high"
@@ -163,7 +164,7 @@ function WalkthroughVideo() {
           <span className="hero-video-play">
             <Play size={30} fill="currentColor" />
           </span>
-          <span className="hero-video-label">Watch the 2½-minute tour · with sound</span>
+          <span className="hero-video-label">Watch the full app tour · with sound</span>
         </button>
       )}
     </div>
@@ -765,6 +766,14 @@ export function LandingPage() {
           <Link to="/delete-account" className="font-semibold hover:text-primary hover:underline">
             Delete account
           </Link>
+          <a
+            href={YOUTUBE_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold hover:text-primary hover:underline"
+          >
+            YouTube
+          </a>
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
             className="font-semibold text-primary hover:underline"
