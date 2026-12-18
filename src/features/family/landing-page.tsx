@@ -51,7 +51,7 @@ import buddyShot from "@/assets/app-buddy.webp.asset.json";
 import childShot from "@/assets/app-child.webp.asset.json";
 import moneyShot from "@/assets/app-money.webp.asset.json";
 
-const WALKTHROUGH_YOUTUBE_ID = "n2Ls2aiprmE";
+const WALKTHROUGH_YOUTUBE_ID = "Yf5dWBGU-i0";
 const WALKTHROUGH_POSTER_URL = "/walkthrough-poster-v4.webp";
 const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@chorepotuk";
 
