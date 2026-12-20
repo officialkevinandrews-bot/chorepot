@@ -1,8 +1,17 @@
+import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Dashboard } from "@/features/family/dashboard";
 import { OnboardingWizard } from "@/features/family/onboarding-wizard";
 import { fetchAuthenticatedFamily } from "@/features/family/family-client";
+import {
+  isAttributionSyncedForUser,
+  markAttributionSyncedForUser,
+  parseAttributionFromUrl,
+  readStoredAttribution,
+} from "@/features/family/attribution";
+import { recordSignupAttribution } from "@/features/family/admin.functions";
 
 const familyQuery = queryOptions({
   queryKey: ["family"],
@@ -34,6 +43,35 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function FamilyDashboard() {
   const { data, refetch } = useSuspenseQuery(familyQuery);
+
+  // Sync first-party parent acquisition attribution once per signed-in parent account.
+  // Never runs for child accounts.
+  useEffect(() => {
+    if (data?.role === "child" || typeof window === "undefined") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const uid = data?.userId ?? (await supabase.auth.getUser()).data.user?.id;
+        if (!uid || cancelled || isAttributionSyncedForUser(uid)) return;
+        const stored =
+          readStoredAttribution() ??
+          parseAttributionFromUrl(
+            window.location.search,
+            window.location.pathname,
+            document.referrer,
+          );
+        await recordSignupAttribution({ data: stored });
+        if (!cancelled) {
+          markAttributionSyncedForUser(uid);
+        }
+      } catch {
+        // Non-fatal: never interrupt parent experience if telemetry fails
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.userId, data?.role]);
 
   const needsOnboarding =
     !data ||

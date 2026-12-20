@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AndroidDownloadCard } from "./android-download-card";
 import { ChorepotBrandMark } from "./brand-logo";
+import { captureTrafficAttribution } from "./attribution";
 import {
   Dialog,
   DialogContent,
@@ -287,6 +288,7 @@ export function LandingPage() {
 
   useEffect(() => {
     setInApk(isRunningInApk());
+    captureTrafficAttribution();
   }, []);
 
   function joinWithCode(e: FormEvent<HTMLFormElement>) {

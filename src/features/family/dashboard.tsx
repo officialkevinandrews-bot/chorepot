@@ -39,6 +39,7 @@ import {
   Smartphone,
   Sparkles,
   Search,
+  BarChart3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -108,6 +109,7 @@ import {
 } from "./model";
 import { AndroidDownloadCard } from "./android-download-card";
 import { ChorepotBrandMark } from "./brand-logo";
+import { isFounderAdminEmail } from "./admin-types";
 import {
   DEFAULT_CHILD_AVATAR_KEY,
   DEFAULT_PARENT_AVATAR_KEY,
@@ -232,6 +234,7 @@ export function Dashboard({
   const [newChildEmail, setNewChildEmail] = useState("");
   const [newChildWithCode, setNewChildWithCode] = useState(true);
   const [isApk, setIsApk] = useState(false);
+  const [isFounderAdmin, setIsFounderAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [day, setDay] = useState(today());
   const [mobile, setMobile] = useState(false);
@@ -403,6 +406,22 @@ export function Dashboard({
       }
     }
   }, [onRefresh]);
+
+  useEffect(() => {
+    let active = true;
+    if (data.role === "child") {
+      setIsFounderAdmin(false);
+      return;
+    }
+    void supabase.auth.getUser().then(({ data: userData }) => {
+      if (active) {
+        setIsFounderAdmin(isFounderAdminEmail(userData.user?.email));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [data.role, data.userId]);
 
   useEffect(() => {
     if (typeof window === "undefined" || data.role === "child") return;
@@ -1389,6 +1408,14 @@ export function Dashboard({
             </strong>
             <p>Growing good habits, together.</p>
           </div>
+          {!inKidMode && !isChild && isFounderAdmin && (
+            <Button variant="ghost" className="nav-button" asChild>
+              <Link to="/admin" onClick={() => setMobile(false)}>
+                <BarChart3 />
+                Founder Analytics
+              </Link>
+            </Button>
+          )}
           {!inKidMode && (
             <Button variant="ghost" className="nav-button" onClick={() => open("settings")}>
               <Settings />
@@ -1463,6 +1490,20 @@ export function Dashboard({
               <Bell />
               {(visibleNotifications.length > 0 || (!isChild && pending.length > 0)) && <span />}
             </Button>
+            {!inKidMode && !isChild && isFounderAdmin && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="topbar-settings-button"
+                aria-label="Founder Analytics"
+                title="Founder Analytics"
+                asChild
+              >
+                <Link to="/admin">
+                  <BarChart3 size={18} />
+                </Link>
+              </Button>
+            )}
             {!inKidMode && (
               <Button
                 variant="ghost"

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { ChorepotBrandMark } from "./brand-logo";
+import { captureTrafficAttribution } from "./attribution";
 import { SUPPORT_EMAIL, isRunningInApk } from "./model";
 
 // Capture URL hash at module load before Supabase's detectSessionInUrl clears it.
@@ -44,6 +45,7 @@ export function AuthScreen({
 
   useEffect(() => {
     setInApk(isRunningInApk());
+    captureTrafficAttribution();
   }, []);
 
   useEffect(() => {
