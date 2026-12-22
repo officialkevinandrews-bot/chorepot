@@ -87,6 +87,25 @@ export const toggleHouseholdTestAccount = createServerFn({ method: "POST" })
     });
   });
 
+export const togglePendingUserTestAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        userId: z.string().uuid(),
+        isMarkedTest: z.boolean(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { setUserTestFlagForAdmin } = await import("./admin.server");
+    return setUserTestFlagForAdmin({
+      adminUserId: context.userId,
+      targetUserId: data.userId,
+      isMarkedTest: data.isMarkedTest,
+    });
+  });
+
 const attributionSchema = z.object({
   channel: z.enum([
     "YouTube",

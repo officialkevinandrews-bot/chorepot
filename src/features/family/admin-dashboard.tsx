@@ -66,6 +66,7 @@ import {
   extendHouseholdTrial,
   getFounderAnalytics,
   toggleHouseholdTestAccount,
+  togglePendingUserTestAccount,
   updateHouseholdFounderFree,
 } from "./admin.functions";
 
@@ -418,6 +419,28 @@ export function AdminDashboard() {
     }
   }
 
+  async function handleTogglePendingUserTest(
+    userId: string,
+    name: string,
+    currentlyMarked: boolean,
+  ) {
+    setBusyHouseholdId(userId);
+    try {
+      const next = !currentlyMarked;
+      await togglePendingUserTestAccount({
+        data: { userId, isMarkedTest: next },
+      });
+      toast.success(
+        next ? `Marked ${name} as a test signup` : `Restored ${name} to live analytics`,
+      );
+      await refreshAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update test flag");
+    } finally {
+      setBusyHouseholdId(null);
+    }
+  }
+
   const kpis = data?.kpis;
   const totalHiddenCount = (data?.excludedHouseholdCount ?? 0) + (data?.excludedPendingUserCount ?? 0);
 
@@ -661,7 +684,8 @@ export function AdminDashboard() {
                   {kpis.totalFamilies}
                 </div>
                 <div className="mt-1.5 text-[11px] text-stone-600">
-                  {kpis.totalChildren} kids · {kpis.totalApprovedChores} chores approved
+                  {kpis.totalChildren} {kpis.totalChildren === 1 ? "kid" : "kids"} ·{" "}
+                  {kpis.totalApprovedChores} chores approved
                 </div>
                 {kpis.incompleteSignups > 0 && (
                   <div className="mt-0.5 text-[11px] font-medium text-amber-700">
@@ -1080,9 +1104,8 @@ export function AdminDashboard() {
 
                     <div className="mt-5 rounded-xl bg-stone-50 p-3 text-[11px] leading-relaxed text-stone-600">
                       <strong className="text-stone-800">Privacy-first tracking:</strong> Captures
-                      parent landing source (`utm_source`, `utm_campaign`, referrer) strictly on
-                      public pages — zero tracking cookies, zero ad pixels, and never runs inside
-                      Kid Mode.
+                      parent landing source (UTM parameters &amp; referrer) strictly on public pages
+                      — zero tracking cookies, zero ad pixels, and never runs inside Kid Mode.
                     </div>
                   </div>
                 </div>
@@ -1144,10 +1167,10 @@ export function AdminDashboard() {
                 <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
                   <div className="border-b border-stone-100 px-5 py-4">
                     <h2 className="font-heading text-base font-extrabold text-stone-900">
-                      Tracked Campaigns (`utm_campaign`)
+                      Tracked Campaigns
                     </h2>
                     <p className="text-xs text-stone-500">
-                      Exact videos, bios, and posts driving signups
+                      Exact videos, bios, and posts driving signups (via UTM campaign tags)
                     </p>
                   </div>
                   <div className="overflow-x-auto">
@@ -1442,6 +1465,24 @@ export function AdminDashboard() {
                           <div className="flex items-center gap-3 text-stone-500">
                             <span>{u.attribution?.channel ?? "Untracked"}</span>
                             <span>Signed up {formatDateShort(u.createdAt)}</span>
+                            {!u.isFounderOwned && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 rounded-lg px-2 text-xs text-stone-500 hover:text-stone-900"
+                                disabled={busyHouseholdId === u.userId}
+                                onClick={() =>
+                                  void handleTogglePendingUserTest(
+                                    u.userId,
+                                    u.name,
+                                    u.isMarkedTest,
+                                  )
+                                }
+                              >
+                                <FlaskConical size={12} />
+                                {u.isMarkedTest ? "Unmark Test" : "Mark Test"}
+                              </Button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1463,8 +1504,9 @@ export function AdminDashboard() {
                       Custom Tracked Link Builder
                     </h2>
                     <p className="text-xs text-stone-500">
-                      Generate a tagged `chorepot.co.uk` link for any video, post, reel, or creator
-                      — every signup from that link automatically shows up in Traffic Sources.
+                      Generate a tagged <strong>chorepot.co.uk</strong> link for any video, post,
+                      reel, or creator — every signup from that link automatically shows up in
+                      Traffic Sources.
                     </p>
                   </div>
 

@@ -1215,6 +1215,32 @@ export async function setHouseholdTestFlagForAdmin(params: {
   return { householdId: params.householdId, isMarkedTest: params.isMarkedTest };
 }
 
+export async function setUserTestFlagForAdmin(params: {
+  adminUserId: string;
+  targetUserId: string;
+  isMarkedTest: boolean;
+}): Promise<{ userId: string; isMarkedTest: boolean }> {
+  await assertFounderAdmin(params.adminUserId);
+  const user = await getVerifiedAuthUser(params.targetUserId);
+  if (!user) {
+    throw new Error("Could not find user account.");
+  }
+
+  const existingMeta = asRecord(user.app_metadata);
+  const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(params.targetUserId, {
+    app_metadata: {
+      ...existingMeta,
+      isTestAccount: params.isMarkedTest,
+    },
+  });
+
+  if (updateErr) {
+    throw new Error(`Could not update test account flag: ${updateErr.message}`);
+  }
+
+  return { userId: params.targetUserId, isMarkedTest: params.isMarkedTest };
+}
+
 export async function recordSignupAttributionForUser(params: {
   userId: string;
   attribution: TrafficAttribution;
